@@ -95,7 +95,7 @@ private fun ThermostatScreen() {
     val context = LocalContext.current
     val preferences = remember { context.getSharedPreferences("notification_sounds", Context.MODE_PRIVATE) }
     var page by remember { mutableStateOf("main") }
-    var ip by remember { mutableStateOf("192.168.4.1") }
+    var ip by remember { mutableStateOf(preferences.getString("controller_ip", "192.168.4.1") ?: "192.168.4.1") }
     var wifiSsid by remember { mutableStateOf("") }
     var wifiPassword by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<ThermostatStatus?>(null) }
@@ -181,6 +181,7 @@ private fun ThermostatScreen() {
     }
 
     LaunchedEffect(ip) {
+        preferences.edit().putString("controller_ip", ip).apply()
         context.startForegroundService(Intent(context, MonitorService::class.java).putExtra("ip", ip))
         while (true) {
             try {
@@ -331,7 +332,12 @@ private fun ThermostatScreen() {
                             modifier=Modifier.fillMaxWidth()) { Text("СОХРАНИТЬ WI-FI") }
                         Text("Точка доступа: " + (status?.ap ?: "Koptilnya") + " (" + (status?.apIp ?: "192.168.4.1") + ")",color=Muted)
                         Text("Домашняя сеть: " + if(status?.staConnected==true) "подключена (" + status?.staIp + ")" else "не подключена",color=Muted)
-                        Text("Не вводи пароль домашней сети до настройки защищённого доступа к API контроллера.",color=Color(0xFFFFD27A),fontSize=12.sp)
+                        Button(enabled=!busy && status?.staConnected==true && !status?.staIp.isNullOrBlank(),
+                            onClick={ ip = status?.staIp.orEmpty() }, modifier=Modifier.fillMaxWidth()) {
+                            Text("ИСПОЛЬЗОВАТЬ ДОМАШНЮЮ СЕТЬ")
+                        }
+                        Text("Сначала подключи телефон к той же домашней сети Wi-Fi. IP контроллера сохранится в приложении.",color=Muted,fontSize=12.sp)
+                        Text("Важно: API контроллера не защищён паролем. Не открывай доступ к нему из интернета и не настраивай проброс портов на роутере.",color=Color(0xFFFFD27A),fontSize=12.sp)
                     }
                 }
                 Button(enabled=!busy, modifier=Modifier.fillMaxWidth(), onClick={

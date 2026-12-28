@@ -41,6 +41,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createChannels()
+        startForegroundService(Intent(this, MonitorService::class.java).putExtra("ip", "192.168.4.1"))
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7001)
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
     private fun createChannels() {
         if (Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            manager.createNotificationChannel(NotificationChannel("monitor", "Контроль коптильни", NotificationManager.IMPORTANCE_LOW))
             manager.createNotificationChannel(NotificationChannel("chamber", "Тэны: температура достигнута", NotificationManager.IMPORTANCE_HIGH))
             manager.createNotificationChannel(NotificationChannel("steam", "Парогенератор: температура достигнута", NotificationManager.IMPORTANCE_HIGH))
             manager.createNotificationChannel(NotificationChannel("faults", "Аварии и связь", NotificationManager.IMPORTANCE_HIGH))
@@ -57,7 +59,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun sendNotice(context: Context, channel: String, id: Int, title: String, body: String) {
+internal fun sendNotice(context: Context, channel: String, id: Int, title: String, body: String) {
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -123,6 +125,7 @@ private fun ThermostatScreen() {
     }
 
     LaunchedEffect(ip) {
+        context.startForegroundService(Intent(context, MonitorService::class.java).putExtra("ip", ip))
         var wasConnected: Boolean? = null
         var chamberReached = false
         var steamReached = false

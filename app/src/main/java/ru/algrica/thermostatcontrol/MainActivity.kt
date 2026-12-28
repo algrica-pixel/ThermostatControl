@@ -196,6 +196,13 @@ private fun ThermostatScreen() {
         }
     }
 
+    LaunchedEffect(status?.staConnected, status?.staIp) {
+        val homeIp = status?.staIp.orEmpty()
+        if (status?.staConnected == true && homeIp.isNotBlank() && ip != homeIp) {
+            ip = homeIp
+        }
+    }
+
     MaterialTheme(colorScheme = darkColorScheme(background=Navy, surface=Panel, primary=Blue, onPrimary=White, onBackground=White, onSurface=White)) {
         Column(Modifier.fillMaxSize().background(Navy).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -323,7 +330,6 @@ private fun ThermostatScreen() {
                 Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Wi-Fi контроллера",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                        OutlinedTextField(ip,{ip=it},label={Text("IP контроллера")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                         OutlinedTextField(wifiSsid,{wifiSsid=it},label={Text("Имя домашней сети")},modifier=Modifier.fillMaxWidth(),singleLine=true)
                         OutlinedTextField(wifiPassword,{wifiPassword=it},label={Text("Пароль домашней сети")},modifier=Modifier.fillMaxWidth(),
                             singleLine=true,visualTransformation=PasswordVisualTransformation())
@@ -332,11 +338,7 @@ private fun ThermostatScreen() {
                             modifier=Modifier.fillMaxWidth()) { Text("СОХРАНИТЬ WI-FI") }
                         Text("Точка доступа: " + (status?.ap ?: "Koptilnya") + " (" + (status?.apIp ?: "192.168.4.1") + ")",color=Muted)
                         Text("Домашняя сеть: " + if(status?.staConnected==true) "подключена (" + status?.staIp + ")" else "не подключена",color=Muted)
-                        Button(enabled=!busy && status?.staConnected==true && !status?.staIp.isNullOrBlank(),
-                            onClick={ ip = status?.staIp.orEmpty() }, modifier=Modifier.fillMaxWidth()) {
-                            Text("ИСПОЛЬЗОВАТЬ ДОМАШНЮЮ СЕТЬ")
-                        }
-                        Text("Сначала подключи телефон к той же домашней сети Wi-Fi. IP контроллера сохранится в приложении.",color=Muted,fontSize=12.sp)
+                        Text("После подключения контроллера к домашней сети приложение автоматически переключится на его домашний IP. Подключи телефон к той же сети Wi-Fi.",color=Muted,fontSize=12.sp)
                         Text("Важно: API контроллера не защищён паролем. Не открывай доступ к нему из интернета и не настраивай проброс портов на роутере.",color=Color(0xFFFFD27A),fontSize=12.sp)
                     }
                 }

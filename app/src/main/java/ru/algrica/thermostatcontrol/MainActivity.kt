@@ -126,42 +126,14 @@ private fun ThermostatScreen() {
 
     LaunchedEffect(ip) {
         context.startForegroundService(Intent(context, MonitorService::class.java).putExtra("ip", ip))
-        var wasConnected: Boolean? = null
-        var chamberReached = false
-        var steamReached = false
-        var chamberFaultSent = false
-        var steamFaultSent = false
         while (true) {
             try {
-                val fresh = ThermostatApi.getStatus(ip)
-                status = fresh
+                status = ThermostatApi.getStatus(ip)
                 error = ""
                 message = "Связь с контроллером установлена"
-                if (wasConnected == false) sendNotice(context, "faults", 31, "Связь восстановлена", "Контроллер снова доступен")
-                wasConnected = true
-                if (!fresh.sensorOk && !chamberFaultSent) {
-                    sendNotice(context, "faults", 32, "Ошибка датчика термокамеры", "ТЭНы отключены контроллером")
-                    chamberFaultSent = true
-                } else if (fresh.sensorOk) chamberFaultSent = false
-                if (fresh.steamEnabled && !fresh.steamSensorOk && !steamFaultSent) {
-                    sendNotice(context, "faults", 33, "Ошибка датчика парогенератора", "Парогенератор отключён")
-                    steamFaultSent = true
-                } else if (fresh.steamSensorOk) steamFaultSent = false
-                val reached = fresh.temperature != null && fresh.targetHigh > 0 &&
-                    fresh.temperature >= fresh.targetHigh && fresh.program != "Выключено"
-                if (reached && !chamberReached) sendNotice(context, "chamber", 21, "Температура термокамеры достигнута",
-                    fresh.temperature.toString() + " °C, задано до " + fresh.targetHigh + " °C")
-                chamberReached = reached
-                val steamNowReached = fresh.steamEnabled && fresh.steamTemperature != null &&
-                    fresh.steamTemperature >= fresh.steamHigh
-                if (steamNowReached && !steamReached) sendNotice(context, "steam", 22, "Температура парогенератора достигнута",
-                    fresh.steamTemperature.toString() + " °C")
-                steamReached = steamNowReached
             } catch (e: Exception) {
                 error = e.message ?: "Нет связи"
                 message = "Контроллер недоступен"
-                if (wasConnected != false) sendNotice(context, "faults", 34, "Потеряна связь с контроллером", "Проверь Wi-Fi и питание ESP8266")
-                wasConnected = false
             }
             delay(2500)
         }

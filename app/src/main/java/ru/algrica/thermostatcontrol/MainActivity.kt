@@ -7,11 +7,15 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -48,12 +52,11 @@ class MainActivity : ComponentActivity() {
         }
         setContent { ThermostatScreen() }
     }
+
     private fun createChannels() {
         if (Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(NotificationChannel("monitor", "Контроль коптильни", NotificationManager.IMPORTANCE_LOW))
-            manager.createNotificationChannel(NotificationChannel("chamber", "Тэны: температура достигнута", NotificationManager.IMPORTANCE_HIGH))
-            manager.createNotificationChannel(NotificationChannel("steam", "Парогенератор: температура достигнута", NotificationManager.IMPORTANCE_HIGH))
             manager.createNotificationChannel(NotificationChannel("faults", "Аварии и связь", NotificationManager.IMPORTANCE_HIGH))
         }
     }
@@ -62,15 +65,36 @@ class MainActivity : ComponentActivity() {
 internal fun sendNotice(context: Context, channel: String, id: Int, title: String, body: String) {
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
+    val preferences = context.getSharedPreferences("notification_sounds", Context.MODE_PRIVATE)
+    val selected = preferences.getString(channel, null)
+    val soundUri = when {
+        selected == null -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        selected.isEmpty() -> null
+        else -> Uri.parse(selected)
+    }
+    val actualChannel = if (Build.VERSION.SDK_INT >= 26 && (channel == "chamber" || channel == "steam")) {
+        val channelId = channel + "_" + (selected ?: "default").hashCode().toUInt().toString(16)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (manager.getNotificationChannel(channelId) == null) {
+            val name = if (channel == "chamber") "Уведомления ТЭНов" else "Уведомления парогенератора"
+            val notificationChannel = NotificationChannel(channelId, name, NotificationManager.IMPORTANCE_HIGH)
+            notificationChannel.setSound(soundUri, AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+            manager.createNotificationChannel(notificationChannel)
+        }
+        channelId
+    } else channel
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-    val builder = Notification.Builder(context, channel)
-    manager.notify(id, builder.setSmallIcon(android.R.drawable.ic_dialog_info)
+    manager.notify(id, Notification.Builder(context, actualChannel)
+        .setSmallIcon(android.R.drawable.ic_dialog_info)
         .setContentTitle(title).setContentText(body).setAutoCancel(true).build())
 }
 
 @Composable
 private fun ThermostatScreen() {
     val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("notification_sounds", Context.MODE_PRIVATE) }
+    var page by remember { mutableStateOf("main") }
     var ip by remember { mutableStateOf("192.168.4.1") }
     var wifiSsid by remember { mutableStateOf("") }
     var wifiPassword by remember { mutableStateOf("") }
@@ -87,10 +111,43 @@ private fun ThermostatScreen() {
     var steamLow by remember { mutableStateOf("80.0") }
     var steamHigh by remember { mutableStateOf("80.5") }
     var steamEnabled by remember { mutableStateOf(false) }
+    var manualTarget by remember { mutableStateOf("70.0") }
     var showStopConfirm by remember { mutableStateOf(false) }
+    var settingsLoaded by remember { mutableStateOf(false) }
+    var chamberSound by remember { mutableStateOf(preferences.getString("chamber", null)) }
+    var steamSound by remember { mutableStateOf(preferences.getString("steam", null)) }
+    var pickingSound by remember { mutableStateOf("chamber") }
     val selectedProgram = status?.program ?: "Нет"
     val scope = rememberCoroutineScope()
-    var settingsLoaded by remember { mutableStateOf(false) }
+
+    val soundPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val uri = if (Build.VERSION.SDK_INT >= 33) {
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI, Uri::class.java)
+            } else {
+                @Suppress("DEPRECATION")
+                result.data?.getParcelableExtra(RingtoneManager.EXTRA_RINGTONE_PICKED_URI)
+            }
+            val value = uri?.toString() ?: ""
+            preferences.edit().putString(pickingSound, value).apply()
+            if (pickingSound == "chamber") chamberSound = value else steamSound = value
+        }
+    }
+
+    fun runCommand(action: suspend () -> Unit) {
+        if (busy) return
+        scope.launch {
+            busy = true
+            try {
+                action()
+                error = ""
+                status = ThermostatApi.getStatus(ip)
+                message = "Связь с контроллером установлена"
+            } catch (e: Exception) {
+                error = e.message ?: "Ошибка запроса"
+            } finally { busy = false }
+        }
+    }
 
     LaunchedEffect(status?.apIp) {
         if (!settingsLoaded) status?.let {
@@ -103,22 +160,8 @@ private fun ThermostatScreen() {
             steamLow = it.steamLow.toString()
             steamHigh = it.steamHigh.toString()
             steamEnabled = it.steamEnabled
+            manualTarget = it.manualTarget.toString()
             settingsLoaded = true
-        }
-    }
-
-    fun runCommand(action: suspend () -> Unit) {
-        if (busy) return
-        scope.launch {
-            busy = true
-            try {
-                action()
-                message = "Настройки сохранены"
-                error = ""
-                status = ThermostatApi.getStatus(ip)
-            } catch (e: Exception) {
-                error = e.message ?: "Ошибка запроса"
-            } finally { busy = false }
         }
     }
 
@@ -145,126 +188,175 @@ private fun ThermostatScreen() {
                 Text("Автоматика для коптильни", fontSize=23.sp, fontWeight=FontWeight.Bold, color=White)
                 Text("algrica@yandex.ru", fontSize=14.sp, color=White)
             }
-
-            Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
-                Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("ТЕКУЩАЯ ТЕМПЕРАТУРА", color=Muted, fontSize=12.sp)
-                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
-                        Text(status?.temperature?.let { "%.2f °C".format(it) } ?: "-- °C", color=White, fontSize=40.sp, fontWeight=FontWeight.Bold)
-                        Text(if(status?.sensorOk==true) "ДАТЧИК НОРМА" else "ОШИБКА ДАТЧИКА",
-                            color=if(status?.sensorOk==true) Green else Color(0xFFFF7777))
+            if (page == "main") {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.End) {
+                    OutlinedButton(onClick={page="settings"}) { Text("НАСТРОЙКИ") }
+                }
+                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("ТЕКУЩАЯ ТЕМПЕРАТУРА", color=Muted, fontSize=12.sp)
+                        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
+                            Text(status?.temperature?.let { "%.2f °C".format(it) } ?: "-- °C", color=White, fontSize=40.sp, fontWeight=FontWeight.Bold)
+                            Text(if(status?.sensorOk==true) "ДАТЧИК НОРМА" else "ОШИБКА ДАТЧИКА",
+                                color=if(status?.sensorOk==true) Green else Color(0xFFFF7777))
+                        }
+                        Text("Программа: " + selectedProgram + " | " + (status?.targetLow ?: 0.0) + "–" + (status?.targetHigh ?: 0.0) + " °C", color=Muted)
+                        Text("ТЭНы: " + if(status?.heaterOutput==true) "ВКЛ" else "ВЫКЛ", color=if(status?.heaterOutput==true) Green else Muted)
+                        Text("Парогенератор: " + if(status?.steamOutput==true) "ВКЛ" else "ВЫКЛ", color=if(status?.steamOutput==true) Green else Muted)
+                        if (status?.outputsHardwareEnabled != true)
+                            Text("Силовые выходы заблокированы в прошивке", color=Color(0xFFFFD27A))
                     }
-                    Text("Программа: " + selectedProgram + " | " + (status?.targetLow ?: 0.0) + "–" + (status?.targetHigh ?: 0.0) + " °C", color=Muted)
-                    Text("ТЭНы: " + if(status?.heaterOutput==true) "ВКЛ" else "ВЫКЛ", color=if(status?.heaterOutput==true) Green else Muted)
-                    Text(if(status?.outputsHardwareEnabled==true) "Физические выходы разрешены настройкой прошивки"
-                        else "Силовые выходы заблокированы в прошивке", color=Color(0xFFFFD27A))
                 }
-            }
-
-            Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
-                Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("Программы", fontSize=21.sp, fontWeight=FontWeight.Bold)
-                    ProgramRow("Отепление","45–45.5 °C",selectedProgram=="Отепление",busy) { runCommand { ThermostatApi.setProgram(ip,"heating") } }
-                    ProgramRow("Обсушка","60–60.5 °C",selectedProgram=="Обсушка",busy) { runCommand { ThermostatApi.setProgram(ip,"drying") } }
-                    ProgramRow("Копчение / Варка","80–80.5 °C",selectedProgram=="Копчение / Варка",busy) { runCommand { ThermostatApi.setProgram(ip,"smoking") } }
-                    Text("Выбрана контроллером: " + selectedProgram, color=Green)
-                }
-            }
-
-            Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
-                Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("Тэны", fontSize=22.sp, fontWeight=FontWeight.Bold)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                        Text("Импульсный режим", color=White); Switch(pulse,{pulse=it})
+                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Программы", fontSize=21.sp, fontWeight=FontWeight.Bold)
+                        ProgramRow("Отепление","45–45.5 °C",selectedProgram=="Отепление",busy) {
+                            runCommand { ThermostatApi.setProgram(ip,"heating") }
+                        }
+                        ProgramRow("Обсушка","60–60.5 °C",selectedProgram=="Обсушка",busy) {
+                            runCommand { ThermostatApi.setProgram(ip,"drying") }
+                        }
+                        ProgramRow("Копчение / Варка","80–80.5 °C",selectedProgram=="Копчение / Варка",busy) {
+                            runCommand { ThermostatApi.setProgram(ip,"smoking") }
+                        }
                     }
-                    if(pulse) {
-                        NumberField("Время работы, сек",pulseWork,{pulseWork=it})
-                        NumberField("Время отдыха, сек",pulseRest,{pulseRest=it})
+                }
+                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Ручная температура ТЭНов", fontSize=20.sp, fontWeight=FontWeight.Bold)
+                        NumberField("Заданная температура, °C (30–120)", manualTarget, { manualTarget=it })
+                        Button(enabled=!busy && ((manualTarget.toFloatOrNull() ?: 0f) in 30f..120f),
+                            modifier=Modifier.fillMaxWidth(),
+                            onClick={ runCommand { ThermostatApi.setProgram(ip,"manual", "%.1f".format(java.util.Locale.US, manualTarget.toFloat())) } }) {
+                            Text(if (selectedProgram == "Ручная настройка") "ПРИМЕНИТЬ ТЕМПЕРАТУРУ" else "ЗАПУСТИТЬ РУЧНОЙ РЕЖИМ")
+                        }
+                        Text("Гистерезис ручного режима задаётся в настройках.", color=Muted, fontSize=12.sp)
                     }
-                    NumberField("Коррекция датчика термокамеры, °C",chamberOffset,{chamberOffset=it})
-                    NumberField("Гистерезис ТЭНов, °C",chamberHyst,{chamberHyst=it})
                 }
-            }
-
-            Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
-                Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                        Text("Парогенератор", fontSize=21.sp, fontWeight=FontWeight.Bold); Switch(steamEnabled,{steamEnabled=it})
+                Button(enabled=!busy, onClick={showStopConfirm=true}, modifier=Modifier.fillMaxWidth().height(56.dp),
+                    colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636)), shape=RoundedCornerShape(14.dp)) {
+                    Text("ВЫКЛЮЧИТЬ НАГРЕВ",fontSize=18.sp,fontWeight=FontWeight.Bold)
+                }
+                if(showStopConfirm) AlertDialog(onDismissRequest={showStopConfirm=false},
+                    title={Text("Выключить нагрев?")}, text={Text("Контроллер остановит программу ТЭНов. Парогенератор управляется отдельно.")},
+                    confirmButton={Button(onClick={runCommand { ThermostatApi.setProgram(ip,"off") };showStopConfirm=false},
+                        colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636))) { Text("Да, выключить") }},
+                    dismissButton={TextButton(onClick={showStopConfirm=false}) { Text("Отмена") }},
+                    containerColor=Panel,titleContentColor=White,textContentColor=Muted)
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                    Text("Настройки", fontSize=22.sp, fontWeight=FontWeight.Bold)
+                    TextButton(onClick={page="main"}) { Text("ГОТОВО") }
+                }
+                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Тэны", fontSize=21.sp, fontWeight=FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                            Text("Импульсный режим"); Switch(pulse,{pulse=it})
+                        }
+                        if(pulse) {
+                            NumberField("Время работы, сек (5–600)",pulseWork,{pulseWork=it})
+                            NumberField("Время отдыха, сек (5–600)",pulseRest,{pulseRest=it})
+                        }
+                        NumberField("Коррекция датчика термокамеры, °C",chamberOffset,{chamberOffset=it})
+                        NumberField("Гистерезис ТЭНов, °C",chamberHyst,{chamberHyst=it})
                     }
-                    Text("Датчик: " + when {
-                        status?.steamSensorOk==true -> "исправен"
-                        status?.steamSensorFound==true -> "найден, нет корректного показания"
-                        else -> "не найден"
-                    }, color=if(status?.steamSensorOk==true) Green else Color(0xFFFFD27A))
-                    Text("Температура: " + (status?.steamTemperature?.let { "%.2f °C".format(it) } ?: "--"), color=White)
-                    Text("Выход парогенератора: " + if(status?.steamOutput==true) "ВКЛ" else "ВЫКЛ", color=if(status?.steamOutput==true) Green else Muted)
-                    NumberField("Включение, °C",steamLow,{steamLow=it})
-                    NumberField("Отключение, °C",steamHigh,{steamHigh=it})
-                    NumberField("Коррекция датчика парогенератора, °C",steamOffset,{steamOffset=it})
-                    Text("Гистерезис: " + ((steamHigh.toFloatOrNull() ?: 80.5f) - (steamLow.toFloatOrNull() ?: 80f)) + " °C", color=Muted)
-                    Text("Парогенератор работает независимо от выбранной программы термокамеры.", color=Muted, fontSize=12.sp)
                 }
-            }
-
-            Button(enabled=!busy, modifier=Modifier.fillMaxWidth(), onClick={
-                val params = mapOf(
-                    "pulseEnabled" to pulse.toString(),
-                    "pulseWorkSec" to (pulseWork.toIntOrNull() ?: 30).toString(),
-                    "pulseRestSec" to (pulseRest.toIntOrNull() ?: 60).toString(),
-                    "chamberOffset" to (chamberOffset.toFloatOrNull() ?: 0f).toString(),
-                    "steamOffset" to (steamOffset.toFloatOrNull() ?: 0f).toString(),
-                    "chamberHysteresis" to (chamberHyst.toFloatOrNull() ?: 0.5f).toString(),
-                    "steamLow" to (steamLow.toFloatOrNull() ?: 80f).toString(),
-                    "steamHigh" to (steamHigh.toFloatOrNull() ?: 80.5f).toString(),
-                    "steamEnabled" to steamEnabled.toString())
-                runCommand { ThermostatApi.saveSettings(ip,params) }
-            }) { Text(if(busy) "СОХРАНЕНИЕ…" else "СОХРАНИТЬ НАСТРОЙКИ") }
-
-            Button(onClick={showStopConfirm=true}, modifier=Modifier.fillMaxWidth().height(56.dp),
-                colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636)), shape=RoundedCornerShape(14.dp)) {
-                Text("ВЫКЛЮЧИТЬ НАГРЕВ",fontSize=18.sp,fontWeight=FontWeight.Bold)
-            }
-            if(showStopConfirm) AlertDialog(onDismissRequest={showStopConfirm=false},
-                title={Text("Выключить нагрев?")}, text={Text("Контроллер остановит программу ТЭНов. Парогенератор управляется отдельно.")},
-                confirmButton={Button(onClick={runCommand { ThermostatApi.setProgram(ip,"off") };showStopConfirm=false},
-                    colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636))) { Text("Да, выключить") }},
-                dismissButton={TextButton(onClick={showStopConfirm=false}) { Text("Отмена") }},
-                containerColor=Panel,titleContentColor=White,textContentColor=Muted)
-
-            Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
-                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("Уведомления",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                    Text("Отдельные каналы для ТЭНов, парогенератора и аварий. Звук каждого канала можно выбрать в настройках уведомлений Android.",color=Muted)
-                    Button(onClick={
-                        if(Build.VERSION.SDK_INT>=26) context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID,"chamber"))
-                    },modifier=Modifier.fillMaxWidth()) { Text("НАСТРОИТЬ ЗВУК УВЕДОМЛЕНИЙ ТЭНов") }
-                    Button(onClick={
-                        if(Build.VERSION.SDK_INT>=26) context.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
-                            .putExtra(Settings.EXTRA_APP_PACKAGE,context.packageName).putExtra(Settings.EXTRA_CHANNEL_ID,"steam"))
-                    },modifier=Modifier.fillMaxWidth()) { Text("НАСТРОИТЬ ЗВУК ПАРОГЕНЕРАТОРА") }
+                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                            Text("Парогенератор", fontSize=21.sp, fontWeight=FontWeight.Bold)
+                            Switch(steamEnabled,{steamEnabled=it})
+                        }
+                        Text("Датчик: " + when {
+                            status?.steamSensorOk==true -> "исправен"
+                            status?.steamSensorFound==true -> "найден, нет корректного показания"
+                            else -> "не найден"
+                        }, color=if(status?.steamSensorOk==true) Green else Color(0xFFFFD27A))
+                        Text("Температура: " + (status?.steamTemperature?.let { "%.2f °C".format(it) } ?: "--"), color=White)
+                        Text("Выход: " + if(status?.steamOutput==true) "ВКЛ" else "ВЫКЛ", color=if(status?.steamOutput==true) Green else Muted)
+                        NumberField("Включение, °C",steamLow,{steamLow=it})
+                        NumberField("Отключение, °C",steamHigh,{steamHigh=it})
+                        NumberField("Коррекция датчика парогенератора, °C",steamOffset,{steamOffset=it})
+                        Text("Парогенератор работает независимо от программы термокамеры.", color=Muted, fontSize=12.sp)
+                    }
                 }
-            }
-
-            Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
-                Column(Modifier.padding(14.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    Text("Wi-Fi",fontSize=20.sp,fontWeight=FontWeight.Bold)
-                    OutlinedTextField(ip,{ip=it},label={Text("IP контроллера")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                    OutlinedTextField(wifiSsid,{wifiSsid=it},label={Text("Имя домашней сети")},modifier=Modifier.fillMaxWidth(),singleLine=true)
-                    OutlinedTextField(wifiPassword,{wifiPassword=it},label={Text("Пароль домашней сети")},modifier=Modifier.fillMaxWidth(),
-                        singleLine=true,visualTransformation=PasswordVisualTransformation())
-                    Button(enabled=!busy && wifiSsid.isNotBlank() && (wifiPassword.isEmpty() || wifiPassword.length>=8),
-                        onClick={runCommand { ThermostatApi.saveWiFi(ip,wifiSsid,wifiPassword);wifiPassword="" }},
-                        modifier=Modifier.fillMaxWidth()) { Text("СОХРАНИТЬ WI-FI") }
-                    Text("Точка доступа: " + (status?.ap ?: "Koptilnya") + " (" + (status?.apIp ?: "192.168.4.1") + ")",color=Muted)
-                    Text("Домашняя сеть: " + if(status?.staConnected==true) "подключена (" + status?.staIp + ")" else "не подключена",color=Muted)
-                    Text(message,color=Muted,fontSize=12.sp)
-                    if(error.isNotBlank()) Text(error,color=Color(0xFFFF7777),fontSize=12.sp)
-                    Text("Не вводи пароль домашней сети до настройки защищённого доступа к API контроллера.",color=Color(0xFFFFD27A),fontSize=12.sp)
+                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Звуки уведомлений",fontSize=20.sp,fontWeight=FontWeight.Bold)
+                        SoundPickerRow("Тэны", chamberSound, {
+                            pickingSound="chamber"
+                            soundPicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_NOTIFICATION)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Звук уведомления ТЭНов")
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true))
+                        }, context)
+                        SoundPickerRow("Парогенератор", steamSound, {
+                            pickingSound="steam"
+                            soundPicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_NOTIFICATION)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Звук уведомления парогенератора")
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true))
+                        }, context)
+                    }
                 }
+                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Wi-Fi контроллера",fontSize=20.sp,fontWeight=FontWeight.Bold)
+                        OutlinedTextField(ip,{ip=it},label={Text("IP контроллера")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        OutlinedTextField(wifiSsid,{wifiSsid=it},label={Text("Имя домашней сети")},modifier=Modifier.fillMaxWidth(),singleLine=true)
+                        OutlinedTextField(wifiPassword,{wifiPassword=it},label={Text("Пароль домашней сети")},modifier=Modifier.fillMaxWidth(),
+                            singleLine=true,visualTransformation=PasswordVisualTransformation())
+                        Button(enabled=!busy && wifiSsid.isNotBlank() && (wifiPassword.isEmpty() || wifiPassword.length>=8),
+                            onClick={runCommand { ThermostatApi.saveWiFi(ip,wifiSsid,wifiPassword);wifiPassword="" }},
+                            modifier=Modifier.fillMaxWidth()) { Text("СОХРАНИТЬ WI-FI") }
+                        Text("Точка доступа: " + (status?.ap ?: "Koptilnya") + " (" + (status?.apIp ?: "192.168.4.1") + ")",color=Muted)
+                        Text("Домашняя сеть: " + if(status?.staConnected==true) "подключена (" + status?.staIp + ")" else "не подключена",color=Muted)
+                        Text("Не вводи пароль домашней сети до настройки защищённого доступа к API контроллера.",color=Color(0xFFFFD27A),fontSize=12.sp)
+                    }
+                }
+                Button(enabled=!busy, modifier=Modifier.fillMaxWidth(), onClick={
+                    val params = mapOf(
+                        "pulseEnabled" to pulse.toString(),
+                        "pulseWorkSec" to (pulseWork.toIntOrNull() ?: 30).toString(),
+                        "pulseRestSec" to (pulseRest.toIntOrNull() ?: 60).toString(),
+                        "chamberOffset" to (chamberOffset.toFloatOrNull() ?: 0f).toString(),
+                        "steamOffset" to (steamOffset.toFloatOrNull() ?: 0f).toString(),
+                        "chamberHysteresis" to (chamberHyst.toFloatOrNull() ?: 0.5f).toString(),
+                        "steamLow" to (steamLow.toFloatOrNull() ?: 80f).toString(),
+                        "steamHigh" to (steamHigh.toFloatOrNull() ?: 80.5f).toString(),
+                        "steamEnabled" to steamEnabled.toString())
+                    runCommand { ThermostatApi.saveSettings(ip,params) }
+                }) { Text(if(busy) "СОХРАНЕНИЕ…" else "СОХРАНИТЬ НАСТРОЙКИ") }
+                Text(message,color=Muted,fontSize=12.sp)
+                if(error.isNotBlank()) Text(error,color=Color(0xFFFF7777),fontSize=12.sp)
             }
-            Text("Версия приложения 1.0. Контроллер сохраняет настройки в EEPROM. При ошибке датчика соответствующий выход отключается.",
-                color=Muted,fontSize=12.sp)
+        }
+    }
+}
+
+@Composable
+private fun SoundPickerRow(label: String, selected: String?, onChoose: () -> Unit, context: Context) {
+    val title = when {
+        selected == null -> "Системный звук по умолчанию"
+        selected.isEmpty() -> "Без звука"
+        else -> RingtoneManager.getRingtone(context, Uri.parse(selected))?.getTitle(context) ?: "Выбранный звук"
+    }
+    Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
+        Text(label, color=White)
+        Text(title, color=Muted, fontSize=13.sp)
+        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Button(onClick=onChoose) { Text("ВЫБРАТЬ ЗВУК") }
+            OutlinedButton(onClick={
+                val uri = when {
+                    selected == null -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                    selected.isEmpty() -> null
+                    else -> Uri.parse(selected)
+                }
+                if (uri != null) RingtoneManager.getRingtone(context,uri)?.play()
+            }) { Text("ПРОСЛУШАТЬ") }
         }
     }
 }

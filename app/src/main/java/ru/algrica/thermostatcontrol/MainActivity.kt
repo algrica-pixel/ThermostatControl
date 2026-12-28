@@ -67,6 +67,8 @@ internal fun sendNotice(context: Context, channel: String, id: Int, title: Strin
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
     val preferences = context.getSharedPreferences("notification_sounds", Context.MODE_PRIVATE)
+    if (channel == "chamber" && !preferences.getBoolean("notify_chamber_enabled", true)) return
+    if (channel == "steam" && !preferences.getBoolean("notify_steam_enabled", true)) return
     val selected = preferences.getString(channel, null)
     val soundUri = when {
         selected == null -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -117,6 +119,8 @@ private fun ThermostatScreen() {
     var settingsLoaded by remember { mutableStateOf(false) }
     var chamberSound by remember { mutableStateOf(preferences.getString("chamber", null)) }
     var steamSound by remember { mutableStateOf(preferences.getString("steam", null)) }
+    var chamberNotifications by remember { mutableStateOf(preferences.getBoolean("notify_chamber_enabled", true)) }
+    var steamNotifications by remember { mutableStateOf(preferences.getBoolean("notify_steam_enabled", true)) }
     var pickingSound by remember { mutableStateOf("chamber") }
     val selectedProgram = status?.program ?: "Нет"
     val scope = rememberCoroutineScope()
@@ -238,6 +242,25 @@ private fun ThermostatScreen() {
                 }
                 Text(message, color=Muted, fontSize=12.sp)
                 if (error.isNotBlank()) Text(error, color=Color(0xFFFF7777), fontSize=12.sp)
+                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Уведомления", fontSize=20.sp, fontWeight=FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                            Text("Достижение температуры ТЭНов", modifier=Modifier.weight(1f), color=White)
+                            Switch(checked=chamberNotifications, onCheckedChange={
+                                chamberNotifications=it
+                                preferences.edit().putBoolean("notify_chamber_enabled",it).apply()
+                            })
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                            Text("Достижение температуры парогенератора", modifier=Modifier.weight(1f), color=White)
+                            Switch(checked=steamNotifications, onCheckedChange={
+                                steamNotifications=it
+                                preferences.edit().putBoolean("notify_steam_enabled",it).apply()
+                            })
+                        }
+                    }
+                }
                 Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Программы", fontSize=21.sp, fontWeight=FontWeight.Bold)

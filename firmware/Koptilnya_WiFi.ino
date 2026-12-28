@@ -4,243 +4,344 @@
 #include <DallasTemperature.h>
 #include <EEPROM.h>
 
-// ---------------- ПОДКЛЮЧЕНИЯ ----------------
+// Автоматика для коптильни v1.0
+// D2: общая шина DS18B20; D5: ТЭНы; D6: парогенератор.
+// ВАЖНО: физические выходы заблокированы до проверки интерфейса SSR и аппаратной защиты.
 #define ONE_WIRE_BUS D2
 #define HEATER_PIN D5
 #define STEAM_PIN D6
+#define OUTPUTS_HARDWARE_ENABLED false
 
-DeviceAddress chamberSensor = {
-  0x28, 0xCC, 0x23, 0x87, 0x00, 0xCB, 0x7C, 0xD9
-};
+static const char* AP_NAME = "Koptilnya";
+static const char* AP_PASSWORD = "koptilnya8266"; // заменить на уникальный пароль перед эксплуатацией
+static const uint32_t WIFI_MAGIC = 0x4B4F5054;
+static const uint32_t SETTINGS_MAGIC = 0x4B505631;
+static const int SETTINGS_ADDR = 256;
+static const uint8_t SETTINGS_VERSION = 1;
+
+DeviceAddress chamberSensor = {0x28,0xCC,0x23,0x87,0x00,0xCB,0x7C,0xD9};
+DeviceAddress steamSensor;
+bool steamSensorFound = false;
 
 OneWire oneWire(ONE_WIRE_BUS);
 DallasTemperature sensors(&oneWire);
-
-const char* AP_NAME = "Koptilnya";
-const char* AP_PASSWORD = "koptilnya8266";
 ESP8266WebServer server(80);
 
 struct WiFiConfig {
   uint32_t magic;
   char ssid[33];
   char password[64];
-};
-WiFiConfig wifiConfig;
-const uint32_t CONFIG_MAGIC = 0x4B4F5054;
-const int PROGRAM_EEPROM_ADDR = 128;
+} wifiConfig;
 
-enum ProgramId : uint8_t {
-  PROGRAM_OFF = 0,
-  PROGRAM_HEATING = 1,
-  PROGRAM_DRYING = 2,
-  PROGRAM_SMOKING = 3
-};
+enum ProgramId : uint8_t { PROGRAM_OFF=0, PROGRAM_HEATING=1, PROGRAM_DRYING=2, PROGRAM_SMOKING=3 };
 
-ProgramId selectedProgram = PROGRAM_OFF;
-float targetLow = 0.0;
-float targetHigh = 0.0;
-float chamberTemperature = DEVICE_DISCONNECTED_C;
-bool sensorOK = false;
+struct PersistentSettings {
+  uint32_t magic;
+  uint8_t version;
+  uint8_t program;
+  uint8_t pulseEnabled;
+  uint8_t steamEnabled;
+  uint16_t pulseWorkSec;
+  uint16_t pulseRestSec;
+  float chamberOffset;
+  float steamOffset;
+  float chamberHysteresis;
+  float steamHysteresis;
+  float steamLow;
+  float steamHigh;
+} cfg;
 
-OneWire* unusedOneWirePointer = nullptr;
+float chamberRaw = DEVICE_DISCONNECTED_C;
+float steamRaw = DEVICE_DISCONNECTED_C;
+float chamberTemp = DEVICE_DISCONNECTED_C;
+float steamTemp = DEVICE_DISCONNECTED_C;
+bool chamberOK = false;
+bool steamOK = false;
+bool heaterState = false;
+bool steamState = false;
+bool masterStop = false;
+unsigned long lastMeasure = 0;
+unsigned long pulsePhaseStarted = 0;
+bool pulseWorkPhase = true;
 
-void allOutputsOff() {
-  digitalWrite(HEATER_PIN, LOW);
-  digitalWrite(STEAM_PIN, LOW);
+float programLow() {
+  switch (cfg.program) {
+    case PROGRAM_HEATING: return 45.0f;
+    case PROGRAM_DRYING: return 60.0f;
+    case PROGRAM_SMOKING: return 80.0f;
+    default: return 0.0f;
+  }
 }
-
-const char* programName(ProgramId id) {
-  switch (id) {
+float programHigh() { return programLow() + (cfg.program == PROGRAM_OFF ? 0.0f : 0.5f); }
+const char* programName() {
+  switch (cfg.program) {
     case PROGRAM_HEATING: return "Отепление";
     case PROGRAM_DRYING: return "Обсушка";
     case PROGRAM_SMOKING: return "Копчение / Варка";
-    default: return "Нет";
+    default: return "Выключено";
   }
 }
 
-void applyProgram(ProgramId id) {
-  selectedProgram = id;
-  switch (id) {
-    case PROGRAM_HEATING: targetLow = 45.0; targetHigh = 45.5; break;
-    case PROGRAM_DRYING: targetLow = 60.0; targetHigh = 60.5; break;
-    case PROGRAM_SMOKING: targetLow = 80.0; targetHigh = 80.5; break;
-    default: targetLow = 0.0; targetHigh = 0.0; break;
+void writeOutputs(bool heater, bool steam) {
+  heaterState = false;
+  steamState = false;
+  if (OUTPUTS_HARDWARE_ENABLED) {
+    digitalWrite(HEATER_PIN, heater ? HIGH : LOW);
+    digitalWrite(STEAM_PIN, steam ? HIGH : LOW);
+    heaterState = heater;
+    steamState = steam;
+  } else {
+    digitalWrite(HEATER_PIN, LOW);
+    digitalWrite(STEAM_PIN, LOW);
   }
+}
 
-  // На этом этапе команды выбора программы НЕ управляют нагрузкой.
-  allOutputsOff();
-  EEPROM.write(PROGRAM_EEPROM_ADDR, (uint8_t)selectedProgram);
+bool validTemp(float t) { return t != DEVICE_DISCONNECTED_C && t > -55.0f && t < 125.0f; }
+
+void defaults() {
+  memset(&cfg, 0, sizeof(cfg));
+  cfg.magic = SETTINGS_MAGIC;
+  cfg.version = SETTINGS_VERSION;
+  cfg.program = PROGRAM_OFF;
+  cfg.pulseEnabled = 0;
+  cfg.steamEnabled = 0;
+  cfg.pulseWorkSec = 30;
+  cfg.pulseRestSec = 60;
+  cfg.chamberOffset = 0.0f;
+  cfg.steamOffset = 0.0f;
+  cfg.chamberHysteresis = 0.5f;
+  cfg.steamHysteresis = 0.5f;
+  cfg.steamLow = 80.0f;
+  cfg.steamHigh = 80.5f;
+}
+
+void saveSettings() {
+  cfg.magic = SETTINGS_MAGIC;
+  cfg.version = SETTINGS_VERSION;
+  EEPROM.put(SETTINGS_ADDR, cfg);
   EEPROM.commit();
-
-  Serial.print("Выбрана программа: ");
-  Serial.println(programName(selectedProgram));
-  Serial.println("Выходы D5 и D6 принудительно выключены.");
 }
 
-void loadWiFiConfig() {
-  EEPROM.begin(512);
+void loadSettings() {
+  EEPROM.get(SETTINGS_ADDR, cfg);
+  if (cfg.magic != SETTINGS_MAGIC || cfg.version != SETTINGS_VERSION ||
+      cfg.program > PROGRAM_SMOKING || cfg.pulseWorkSec < 5 || cfg.pulseWorkSec > 600 ||
+      cfg.pulseRestSec < 5 || cfg.pulseRestSec > 600 ||
+      cfg.chamberOffset < -5.0f || cfg.chamberOffset > 5.0f ||
+      cfg.steamOffset < -5.0f || cfg.steamOffset > 5.0f ||
+      cfg.chamberHysteresis < 0.1f || cfg.chamberHysteresis > 5.0f ||
+      cfg.steamHysteresis < 0.1f || cfg.steamHysteresis > 5.0f ||
+      cfg.steamLow < 0.0f || cfg.steamLow > 120.0f ||
+      cfg.steamHigh <= cfg.steamLow || cfg.steamHigh > 125.0f) {
+    defaults();
+    saveSettings();
+  }
+}
+
+void loadWiFi() {
   EEPROM.get(0, wifiConfig);
-  if (wifiConfig.magic != CONFIG_MAGIC) {
-    memset(&wifiConfig, 0, sizeof(wifiConfig));
-    Serial.println("Домашний Wi-Fi еще не настроен");
+  if (wifiConfig.magic != WIFI_MAGIC) memset(&wifiConfig, 0, sizeof(wifiConfig));
+  wifiConfig.ssid[32] = '\0';
+  wifiConfig.password[63] = '\0';
+}
+
+void discoverSensors() {
+  steamSensorFound = false;
+  DeviceAddress address;
+  for (uint8_t i=0; i<sensors.getDeviceCount(); i++) {
+    if (!sensors.getAddress(address, i)) continue;
+    if (memcmp(address, chamberSensor, 8) == 0) continue;
+    if (DeviceAddress candidate; true) {
+      memcpy(steamSensor, address, 8);
+      steamSensorFound = true;
+      break;
+    }
+  }
+}
+
+void measureSensors() {
+  sensors.requestTemperatures();
+  chamberRaw = sensors.getTempC(chamberSensor);
+  chamberOK = validTemp(chamberRaw);
+  chamberTemp = chamberOK ? chamberRaw + cfg.chamberOffset : DEVICE_DISCONNECTED_C;
+
+  steamOK = false;
+  if (steamSensorFound) {
+    steamRaw = sensors.getTempC(steamSensor);
+    steamOK = validTemp(steamRaw);
+    steamTemp = steamOK ? steamRaw + cfg.steamOffset : DEVICE_DISCONNECTED_C;
   } else {
-    wifiConfig.ssid[32] = '\0';
-    wifiConfig.password[63] = '\0';
-    Serial.println("Настройки Wi-Fi загружены");
+    steamRaw = DEVICE_DISCONNECTED_C;
+    steamTemp = DEVICE_DISCONNECTED_C;
+  }
+}
+
+void applyControl() {
+  bool heaterRequest = false;
+  bool steamRequest = false;
+  const unsigned long now = millis();
+
+  if (!masterStop && cfg.program != PROGRAM_OFF && chamberOK) {
+    if (cfg.pulseEnabled) {
+      unsigned long phaseMs = (unsigned long)(pulseWorkPhase ? cfg.pulseWorkSec : cfg.pulseRestSec) * 1000UL;
+      if (now - pulsePhaseStarted >= phaseMs) {
+        pulseWorkPhase = !pulseWorkPhase;
+        pulsePhaseStarted = now;
+      }
+      heaterRequest = pulseWorkPhase;
+    } else {
+      float low = programLow();
+      float high = programHigh();
+      static bool demand = false;
+      if (chamberTemp <= low) demand = true;
+      if (chamberTemp >= high) demand = false;
+      heaterRequest = demand;
+    }
+  } else {
+    heaterRequest = false;
   }
 
-  uint8_t storedProgram = EEPROM.read(PROGRAM_EEPROM_ADDR);
-  if (storedProgram <= PROGRAM_SMOKING) {
-    applyProgram((ProgramId)storedProgram);
+  // Парогенератор имеет отдельный датчик и собственный гистерезис.
+  if (!masterStop && cfg.steamEnabled && steamOK) {
+    static bool steamDemand = false;
+    if (steamTemp <= cfg.steamLow) steamDemand = true;
+    if (steamTemp >= cfg.steamHigh) steamDemand = false;
+    steamRequest = steamDemand;
   } else {
-    applyProgram(PROGRAM_OFF);
+    steamRequest = false;
   }
+
+  if (!chamberOK || masterStop) heaterRequest = false;
+  if (!steamOK || !cfg.steamEnabled || masterStop) steamRequest = false;
+  writeOutputs(heaterRequest, steamRequest);
 }
 
-void saveWiFiConfig() {
-  wifiConfig.magic = CONFIG_MAGIC;
-  EEPROM.put(0, wifiConfig);
-  EEPROM.commit();
-}
-
-void connectHomeWiFi() {
-  if (strlen(wifiConfig.ssid) == 0) return;
-  Serial.print("Подключение к домашней сети: ");
-  Serial.println(wifiConfig.ssid);
-  WiFi.begin(wifiConfig.ssid, wifiConfig.password);
-}
+String jsonBool(bool v) { return v ? "true" : "false"; }
 
 void handleStatus() {
-  String json = "{";
-  json += "\"temperature\":";
-  json += sensorOK ? String(chamberTemperature, 2) : "null";
-  json += ",\"sensorOK\":";
-  json += sensorOK ? "true" : "false";
-  json += ",\"ap\":\"Koptilnya\",\"apIp\":\"192.168.4.1\"";
-  json += ",\"staConnected\":";
-  json += WiFi.status() == WL_CONNECTED ? "true" : "false";
-  json += ",\"staIp\":\"";
-  json += WiFi.status() == WL_CONNECTED ? WiFi.localIP().toString() : "";
-  json += "\"";
-  json += ",\"program\":\"" + String(programName(selectedProgram)) + "\"";
-  json += ",\"programId\":" + String((uint8_t)selectedProgram);
-  json += ",\"targetLow\":" + String(targetLow, 1);
-  json += ",\"targetHigh\":" + String(targetHigh, 1);
-  json += ",\"heaterOutput\":false,\"steamOutput\":false";
-  json += "}";
-  server.send(200, "application/json", json);
+  String j = "{";
+  j += "\"temperature\":" + (chamberOK ? String(chamberTemp,2) : "null");
+  j += ",\"sensorOK\":" + jsonBool(chamberOK);
+  j += ",\"steamTemperature\":" + (steamOK ? String(steamTemp,2) : "null");
+  j += ",\"steamSensorOK\":" + jsonBool(steamOK);
+  j += ",\"steamSensorFound\":" + jsonBool(steamSensorFound);
+  j += ",\"ap\":\"Koptilnya\",\"apIp\":\"192.168.4.1\"";
+  j += ",\"staConnected\":" + jsonBool(WiFi.status()==WL_CONNECTED);
+  j += ",\"staIp\":\"" + (WiFi.status()==WL_CONNECTED ? WiFi.localIP().toString() : String("")) + "\"";
+  j += ",\"program\":\"" + String(programName()) + "\"";
+  j += ",\"programId\":" + String(cfg.program);
+  j += ",\"targetLow\":" + String(programLow(),1);
+  j += ",\"targetHigh\":" + String(programHigh(),1);
+  j += ",\"heaterOutput\":" + jsonBool(heaterState);
+  j += ",\"steamOutput\":" + jsonBool(steamState);
+  j += ",\"outputsHardwareEnabled\":" + jsonBool(OUTPUTS_HARDWARE_ENABLED);
+  j += ",\"masterStop\":" + jsonBool(masterStop);
+  j += ",\"pulseEnabled\":" + jsonBool(cfg.pulseEnabled);
+  j += ",\"pulseWorkSec\":" + String(cfg.pulseWorkSec);
+  j += ",\"pulseRestSec\":" + String(cfg.pulseRestSec);
+  j += ",\"steamEnabled\":" + jsonBool(cfg.steamEnabled);
+  j += ",\"chamberOffset\":" + String(cfg.chamberOffset,1);
+  j += ",\"steamOffset\":" + String(cfg.steamOffset,1);
+  j += ",\"chamberHysteresis\":" + String(cfg.chamberHysteresis,1);
+  j += ",\"steamHysteresis\":" + String(cfg.steamHysteresis,1);
+  j += ",\"steamLow\":" + String(cfg.steamLow,1);
+  j += ",\"steamHigh\":" + String(cfg.steamHigh,1);
+  j += "}";
+  server.send(200,"application/json",j);
 }
 
 void handleProgram() {
-  if (!server.hasArg("program")) {
-    server.send(400, "application/json", "{\"error\":\"Нет параметра program\"}");
-    return;
-  }
+  if (!server.hasArg("program")) { server.send(400,"application/json","{\"error\":\"program required\"}"); return; }
+  String p=server.arg("program");
+  if (p=="off") { cfg.program=PROGRAM_OFF; masterStop=true; }
+  else if (p=="heating") { cfg.program=PROGRAM_HEATING; masterStop=false; }
+  else if (p=="drying") { cfg.program=PROGRAM_DRYING; masterStop=false; }
+  else if (p=="smoking") { cfg.program=PROGRAM_SMOKING; masterStop=false; }
+  else { server.send(400,"application/json","{\"error\":\"unknown program\"}"); return; }
+  pulseWorkPhase=true; pulsePhaseStarted=millis();
+  saveSettings();
+  applyControl();
+  server.send(200,"application/json","{\"accepted\":true}");
+}
 
-  String value = server.arg("program");
-  ProgramId id;
-  if (value == "off") id = PROGRAM_OFF;
-  else if (value == "heating") id = PROGRAM_HEATING;
-  else if (value == "drying") id = PROGRAM_DRYING;
-  else if (value == "smoking") id = PROGRAM_SMOKING;
-  else {
-    server.send(400, "application/json", "{\"error\":\"Неизвестная программа\"}");
-    return;
-  }
+bool readFloatArg(const char* key, float &out, float minV, float maxV) {
+  if (!server.hasArg(key)) return true;
+  String s=server.arg(key); if (!s.length()) return false;
+  out=s.toFloat(); return out>=minV && out<=maxV;
+}
+bool readIntArg(const char* key, uint16_t &out, uint16_t minV, uint16_t maxV) {
+  if (!server.hasArg(key)) return true;
+  long v=server.arg(key).toInt(); if (v<minV || v>maxV) return false;
+  out=(uint16_t)v; return true;
+}
 
-  applyProgram(id);
-  String response = "{\"accepted\":true,\"program\":\"" +
-                    String(programName(selectedProgram)) + "\"}";
-  server.send(200, "application/json", response);
+void handleSettings() {
+  PersistentSettings next=cfg;
+  if (!readFloatArg("chamberOffset",next.chamberOffset,-5.0f,5.0f) ||
+      !readFloatArg("steamOffset",next.steamOffset,-5.0f,5.0f) ||
+      !readFloatArg("chamberHysteresis",next.chamberHysteresis,0.1f,5.0f) ||
+      !readFloatArg("steamHysteresis",next.steamHysteresis,0.1f,5.0f) ||
+      !readFloatArg("steamLow",next.steamLow,0.0f,120.0f) ||
+      !readFloatArg("steamHigh",next.steamHigh,0.1f,125.0f) ||
+      !readIntArg("pulseWorkSec",next.pulseWorkSec,5,600) ||
+      !readIntArg("pulseRestSec",next.pulseRestSec,5,600) ||
+      (server.hasArg("pulseEnabled") && server.arg("pulseEnabled")!="true" && server.arg("pulseEnabled")!="false") ||
+      (server.hasArg("steamEnabled") && server.arg("steamEnabled")!="true" && server.arg("steamEnabled")!="false")) {
+    server.send(400,"application/json","{\"error\":\"invalid settings\"}"); return;
+  }
+  if (server.hasArg("pulseEnabled")) next.pulseEnabled=server.arg("pulseEnabled")=="true";
+  if (server.hasArg("steamEnabled")) next.steamEnabled=server.arg("steamEnabled")=="true";
+  if (next.steamHigh<=next.steamLow) { server.send(400,"application/json","{\"error\":\"steamHigh must exceed steamLow\"}"); return; }
+  cfg=next; saveSettings(); applyControl();
+  server.send(200,"application/json","{\"saved\":true}");
 }
 
 void handleWiFiSave() {
-  if (!server.hasArg("ssid") || !server.hasArg("password")) {
-    server.send(400, "application/json", "{\"error\":\"Нет параметров Wi-Fi\"}");
-    return;
-  }
-  String ssid = server.arg("ssid");
-  String password = server.arg("password");
-  if (ssid.length() == 0 || ssid.length() > 32 ||
-      password.length() > 63 ||
-      (password.length() > 0 && password.length() < 8)) {
-    server.send(400, "application/json", "{\"error\":\"Проверьте SSID или пароль\"}");
-    return;
-  }
-
-  memset(&wifiConfig, 0, sizeof(wifiConfig));
-  ssid.toCharArray(wifiConfig.ssid, sizeof(wifiConfig.ssid));
-  password.toCharArray(wifiConfig.password, sizeof(wifiConfig.password));
-  saveWiFiConfig();
-  WiFi.disconnect();
-  delay(300);
-  connectHomeWiFi();
-  server.send(200, "application/json", "{\"saved\":true,\"message\":\"Настройки сохранены\"}");
-  Serial.println("Настройки домашнего Wi-Fi сохранены");
+  if (!server.hasArg("ssid") || !server.hasArg("password")) { server.send(400,"application/json","{\"error\":\"ssid/password required\"}"); return; }
+  String ssid=server.arg("ssid"), password=server.arg("password");
+  if (!ssid.length() || ssid.length()>32 || password.length()>63 ||
+      (password.length()>0 && password.length()<8)) { server.send(400,"application/json","{\"error\":\"invalid SSID/password\"}"); return; }
+  memset(&wifiConfig,0,sizeof(wifiConfig)); wifiConfig.magic=WIFI_MAGIC;
+  ssid.toCharArray(wifiConfig.ssid,sizeof(wifiConfig.ssid));
+  password.toCharArray(wifiConfig.password,sizeof(wifiConfig.password));
+  EEPROM.put(0,wifiConfig); EEPROM.commit();
+  WiFi.disconnect(); delay(200); WiFi.begin(wifiConfig.ssid,wifiConfig.password);
+  server.send(200,"application/json","{\"saved\":true}");
 }
 
 void setup() {
-  digitalWrite(HEATER_PIN, LOW);
-  digitalWrite(STEAM_PIN, LOW);
-  pinMode(HEATER_PIN, OUTPUT);
-  pinMode(STEAM_PIN, OUTPUT);
-  allOutputsOff();
+  digitalWrite(HEATER_PIN,LOW); digitalWrite(STEAM_PIN,LOW);
+  pinMode(HEATER_PIN,OUTPUT); pinMode(STEAM_PIN,OUTPUT); writeOutputs(false,false);
+  Serial.begin(115200); delay(300);
+  EEPROM.begin(1024); loadWiFi(); loadSettings();
+  sensors.begin(); sensors.setResolution(10); sensors.setWaitForConversion(true);
+  discoverSensors(); measureSensors();
+  pulseWorkPhase=true; pulsePhaseStarted=millis();
 
-  Serial.begin(115200);
-  delay(500);
-  Serial.println();
-  Serial.println("Автоматика для коптильни");
+  WiFi.mode(WIFI_AP_STA); WiFi.softAP(AP_NAME,AP_PASSWORD);
+  if (wifiConfig.ssid[0]) WiFi.begin(wifiConfig.ssid,wifiConfig.password);
 
-  sensors.begin();
-  sensors.setWaitForConversion(true);
-  if (sensors.isConnected(chamberSensor)) {
-    Serial.println("Датчик термокамеры найден");
-    sensors.requestTemperatures();
-    chamberTemperature = sensors.getTempC(chamberSensor);
-    sensorOK = chamberTemperature != DEVICE_DISCONNECTED_C &&
-               chamberTemperature > -55.0 && chamberTemperature < 125.0;
-  } else {
-    Serial.println("ОШИБКА: датчик не найден");
-  }
-
-  loadWiFiConfig();
-  WiFi.mode(WIFI_AP_STA);
-  WiFi.softAP(AP_NAME, AP_PASSWORD);
-  Serial.println("Точка доступа запущена");
-  Serial.print("Имя сети: "); Serial.println(AP_NAME);
-  Serial.print("Адрес: "); Serial.println(WiFi.softAPIP());
-  connectHomeWiFi();
-
-  server.on("/api/status", HTTP_GET, handleStatus);
-  server.on("/api/wifi", HTTP_POST, handleWiFiSave);
-  server.on("/api/program", HTTP_POST, handleProgram);
-  server.on("/", HTTP_GET, []() {
-    server.send(200, "text/plain", "Avtomatika dlya koptilni: ESP8266 is online");
-  });
+  server.on("/api/status",HTTP_GET,handleStatus);
+  server.on("/api/program",HTTP_POST,handleProgram);
+  server.on("/api/settings",HTTP_POST,handleSettings);
+  server.on("/api/wifi",HTTP_POST,handleWiFiSave);
+  server.on("/",HTTP_GET,[](){server.send(200,"text/plain","Avtomatika dlya koptilni v1.0");});
   server.begin();
-  Serial.println("HTTP сервер запущен");
-  allOutputsOff();
+  Serial.println("Автоматика для коптильни v1.0 запущена");
+  Serial.print("Датчиков на шине: "); Serial.println(sensors.getDeviceCount());
+  Serial.print("Датчик термокамеры: "); Serial.println(chamberOK ? "OK" : "ОШИБКА");
+  Serial.print("Датчик парогенератора: "); Serial.println(steamSensorFound ? "найден" : "не найден");
+  Serial.println("ВНИМАНИЕ: OUTPUTS_HARDWARE_ENABLED=false, силовые выходы заблокированы.");
 }
 
 void loop() {
   server.handleClient();
-  static unsigned long lastMeasure = 0;
-  if (millis() - lastMeasure >= 2000) {
-    lastMeasure = millis();
-    sensors.requestTemperatures();
-    chamberTemperature = sensors.getTempC(chamberSensor);
-    sensorOK = chamberTemperature != DEVICE_DISCONNECTED_C &&
-               chamberTemperature > -55.0 && chamberTemperature < 125.0;
-    if (sensorOK) {
-      Serial.print("Температура: ");
-      Serial.print(chamberTemperature, 2);
-      Serial.println(" C");
-    } else {
-      Serial.println("ОШИБКА датчика!");
-      allOutputsOff();
-    }
+  if (millis()-lastMeasure>=2000UL) {
+    lastMeasure=millis();
+    measureSensors();
+    applyControl();
+    if (!chamberOK) Serial.println("АВАРИЯ: датчик термокамеры, ТЭНы выключены");
+    if (cfg.steamEnabled && !steamOK) Serial.println("АВАРИЯ: датчик парогенератора, выход выключен");
   }
-
-  // Защитная заглушка этапа разработки: выходы всегда выключены.
-  allOutputsOff();
+  yield();
 }

@@ -6,11 +6,11 @@
 
 // Автоматика для коптильни v1.0
 // D2: общая шина DS18B20; D5: ТЭНы; D6: парогенератор.
-// ВАЖНО: физические выходы заблокированы до проверки интерфейса SSR и аппаратной защиты.
+// Физические выходы разрешены; каждый канал дополнительно блокируется при неисправности своего датчика.
 #define ONE_WIRE_BUS D2
 #define HEATER_PIN D5
 #define STEAM_PIN D6
-#define OUTPUTS_HARDWARE_ENABLED false
+#define OUTPUTS_HARDWARE_ENABLED true
 
 static const char* AP_NAME = "Koptilnya";
 static const char* AP_PASSWORD = "koptilnya8266"; // заменить на уникальный пароль перед эксплуатацией

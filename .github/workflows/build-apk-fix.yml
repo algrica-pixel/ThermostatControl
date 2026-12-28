@@ -5,6 +5,7 @@ on:
     branches:
       - fix/program-command-feedback
       - fix/program-buttons-click
+      - ui/swap-settings-stop-buttons
 
 jobs:
   build:

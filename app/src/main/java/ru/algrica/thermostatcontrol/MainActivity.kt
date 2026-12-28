@@ -385,10 +385,26 @@ private fun NumberField(label:String,value:String,onChange:(String)->Unit) {
 
 @Composable
 private fun ProgramRow(name:String,range:String,selected:Boolean,enabled:Boolean,onClick:()->Unit) {
-    OutlinedButton(onClick=onClick,enabled=enabled,modifier=Modifier.fillMaxWidth(),
-        colors=ButtonDefaults.outlinedButtonColors(containerColor=if(selected) Color(0xFF174B39) else Color.Transparent)) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            Text(name,color=White); Text(range,color=Muted); Text(if(selected) "Выбрано" else "Выбрать",color=Green)
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (selected) Color(0xFF174B39) else Blue,
+            contentColor = White,
+            disabledContainerColor = Panel,
+            disabledContentColor = Muted
+        )
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(name, color = White)
+            Text(range, color = White)
+            Text(if (selected) "Выбрано" else "Выбрать", color = Green)
         }
     }
 }

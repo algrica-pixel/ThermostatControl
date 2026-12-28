@@ -327,6 +327,12 @@ void handleSettings() {
   if (server.hasArg("steamEnabled")) next.steamEnabled=server.arg("steamEnabled")=="true";
   if (next.steamHigh<=next.steamLow || next.steamHigh-next.steamLow>5.0f) { server.send(400,"application/json","{\"error\":\"steam temperature band must be 0.1..5.0 C\"}"); return; }
   next.steamHysteresis = next.steamHigh - next.steamLow;
+  if (next.pulseEnabled != cfg.pulseEnabled ||
+      next.pulseWorkSec != cfg.pulseWorkSec ||
+      next.pulseRestSec != cfg.pulseRestSec) {
+    pulseWorkPhase = true;
+    pulsePhaseStarted = millis();
+  }
   cfg=next; saveSettings(); applyControl();
   server.send(200,"application/json","{\"saved\":true}");
 }

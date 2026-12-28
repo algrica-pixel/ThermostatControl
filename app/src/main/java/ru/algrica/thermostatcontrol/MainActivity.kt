@@ -204,7 +204,7 @@ private fun ThermostatScreen() {
     }
 
     MaterialTheme(colorScheme = darkColorScheme(background=Navy, surface=Panel, primary=Blue, onPrimary=White, onBackground=White, onSurface=White)) {
-        Column(Modifier.fillMaxSize().background(Navy).verticalScroll(rememberScrollState()).padding(12.dp),
+        Column(Modifier.fillMaxSize().background(Navy).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp),
                 horizontalAlignment=Alignment.CenterHorizontally) {

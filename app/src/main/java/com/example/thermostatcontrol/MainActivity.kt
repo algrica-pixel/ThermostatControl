@@ -25,6 +25,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -44,30 +45,21 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun ThermostatScreen() {
-    var ip by remember { mutableStateOf("192.168.1.50") }
-    var low by remember { mutableStateOf("10") }
-    var high by remember { mutableStateOf("12") }
-    var correction by remember { mutableStateOf("0") }
+    var ip by remember { mutableStateOf("192.168.4.1") }
+    var wifiSsid by remember { mutableStateOf("") }
+    var wifiPassword by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<ThermostatStatus?>(null) }
     var error by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("Ожидание подключения") }
-    var initializedForIp by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(ip) {
         while (true) {
             try {
-                val newStatus = ThermostatApi.getStatus(ip)
-                status = newStatus
+                status = ThermostatApi.getStatus(ip)
                 error = ""
                 message = "Связь с контроллером установлена"
-                if (initializedForIp != ip) {
-                    low = newStatus.low.toString()
-                    high = newStatus.high.toString()
-                    correction = newStatus.correction.toString()
-                    initializedForIp = ip
-                }
             } catch (e: Exception) {
                 error = e.message ?: "Нет связи"
                 message = "Контроллер недоступен"
@@ -76,14 +68,15 @@ private fun ThermostatScreen() {
         }
     }
 
-    fun command(action: suspend () -> Unit) {
+    fun runCommand(action: suspend () -> Unit) {
         if (busy) return
         scope.launch {
             busy = true
             try {
                 action()
-                message = "Команда выполнена"
+                message = "Команда отправлена"
                 error = ""
+                delay(500)
                 status = ThermostatApi.getStatus(ip)
             } catch (e: Exception) {
                 error = e.message ?: "Ошибка запроса"
@@ -94,15 +87,20 @@ private fun ThermostatScreen() {
     }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        modifier = Modifier.fillMaxSize()
+            .verticalScroll(rememberScrollState())
             .padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("THERMOSTAT CONTROL", style = MaterialTheme.typography.headlineSmall)
+        Text("Автоматика для коптильни", style = MaterialTheme.typography.headlineSmall)
+        Text("algrica@yandex.ru", style = MaterialTheme.typography.bodySmall)
+
         OutlinedTextField(
-            value = ip, onValueChange = { ip = it },
+            value = ip,
+            onValueChange = { ip = it },
             label = { Text("IP-адрес NodeMCU") },
-            modifier = Modifier.fillMaxWidth(), singleLine = true
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
         )
         Text(message)
         if (error.isNotBlank()) {
@@ -110,70 +108,76 @@ private fun ThermostatScreen() {
         }
 
         Card(modifier = Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(
+                Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("НАСТРОЙКИ WI-FI", style = MaterialTheme.typography.titleMedium)
+                Text("Сначала подключи телефон к сети Koptilnya.")
+                OutlinedTextField(
+                    value = wifiSsid,
+                    onValueChange = { wifiSsid = it },
+                    label = { Text("Имя домашней сети Wi-Fi") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = wifiPassword,
+                    onValueChange = { wifiPassword = it },
+                    label = { Text("Пароль домашней сети") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation()
+                )
+                Button(
+                    enabled = !busy && wifiSsid.isNotBlank() &&
+                        (wifiPassword.isEmpty() || wifiPassword.length >= 8),
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        runCommand {
+                            ThermostatApi.saveWiFi(ip, wifiSsid.trim(), wifiPassword)
+                            wifiPassword = ""
+                        }
+                    }
+                ) {
+                    Text("Сохранить и подключить")
+                }
+                Text(
+                    "Сеть контроллера: ${status?.ap ?: "Koptilnya"} " +
+                        "(${status?.apIp ?: "192.168.4.1"})"
+                )
+                Text(
+                    "Домашний Wi-Fi: " +
+                        if (status?.staConnected == true)
+                            "подключён, IP ${status?.staIp}"
+                        else "не подключён"
+                )
+            }
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
                 Text("ТЕКУЩАЯ ТЕМПЕРАТУРА", style = MaterialTheme.typography.labelMedium)
                 Text(
-                    status?.temperature?.let { "%.1f °C".format(it) } ?: "-- °C",
+                    status?.temperature?.let { "%.2f °C".format(it) } ?: "-- °C",
                     style = MaterialTheme.typography.displayMedium
                 )
-                Text("Датчик: " + if (status?.sensorOk == true) "НОРМА" else "ОШИБКА / НЕТ ДАННЫХ")
-                Text("Wi-Fi контроллера: " + if (status?.wifi == true) "ПОДКЛЮЧЁН" else "НЕТ СВЯЗИ")
-                Text("Выход нагрева: " + if (status?.heater == true) "ВКЛЮЧЁН" else "ВЫКЛЮЧЕН")
-                Text("Режим: ${status?.mode ?: "--"}")
+                Text(
+                    "Датчик: " +
+                        if (status?.sensorOk == true) "НОРМА" else "ОШИБКА / НЕТ ДАННЫХ"
+                )
             }
         }
 
         HorizontalDivider()
-        Text("Настройки", style = MaterialTheme.typography.titleLarge)
-
-        OutlinedTextField(
-            value = low, onValueChange = { low = it },
-            label = { Text("Нижний порог, °C") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = high, onValueChange = { high = it },
-            label = { Text("Верхний порог, °C") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = correction, onValueChange = { correction = it },
-            label = { Text("Коррекция датчика, °C") },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Button(
-            enabled = !busy,
-            modifier = Modifier.fillMaxWidth(),
-            onClick = {
-                command {
-                    ThermostatApi.saveSettings(ip, low, high, correction)
-                }
-            }
-        ) { Text("Сохранить настройки") }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                enabled = !busy,
-                modifier = Modifier.weight(1f),
-                onClick = { command { ThermostatApi.setMode(ip, "auto") } }
-            ) { Text("Авто") }
-
-            OutlinedButton(
-                enabled = !busy,
-                modifier = Modifier.weight(1f),
-                onClick = { command { ThermostatApi.setMode(ip, "off") } }
-            ) { Text("Выключить") }
-        }
-
-        Spacer(Modifier.height(8.dp))
         Text(
-            "Прототип для локальной сети. Команды доступны только при связи. " +
-                "Защитное отключение при ошибке датчика должно выполняться самим ESP8266.",
+            "Управление нагревателями пока не подключено. " +
+                "Эта версия приложения предназначена только для проверки связи и настройки Wi-Fi.",
             style = MaterialTheme.typography.bodySmall
         )
+        Spacer(Modifier.height(8.dp))
     }
 }

@@ -263,8 +263,9 @@ private fun ThermostatScreen() {
                         Text("Гистерезис ручного режима задаётся в настройках.", color=Muted, fontSize=12.sp)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.End) {
-                    OutlinedButton(onClick={page="settings"}) { Text("НАСТРОЙКИ") }
+                Button(enabled=!busy, onClick={page="settings"}, modifier=Modifier.fillMaxWidth().height(56.dp),
+                    colors=ButtonDefaults.buttonColors(containerColor=Blue), shape=RoundedCornerShape(14.dp)) {
+                    Text("НАСТРОЙКИ",fontSize=18.sp,fontWeight=FontWeight.Bold)
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/pulse-temperature-control
+      - feature/enable-relay-outputs
     paths:
       - "firmware/**"
       - ".github/workflows/build-esp8266-firmware.yml"

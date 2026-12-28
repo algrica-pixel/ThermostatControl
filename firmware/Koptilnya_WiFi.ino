@@ -17,7 +17,7 @@ static const char* AP_PASSWORD = "koptilnya8266"; // заменить на ун�
 static const uint32_t WIFI_MAGIC = 0x4B4F5054;
 static const uint32_t SETTINGS_MAGIC = 0x4B505631;
 static const int SETTINGS_ADDR = 256;
-static const uint8_t SETTINGS_VERSION = 1;
+static const uint8_t SETTINGS_VERSION = 2;
 
 DeviceAddress chamberSensor = {0x28,0xCC,0x23,0x87,0x00,0xCB,0x7C,0xD9};
 DeviceAddress steamSensor;
@@ -33,7 +33,7 @@ struct WiFiConfig {
   char password[64];
 } wifiConfig;
 
-enum ProgramId : uint8_t { PROGRAM_OFF=0, PROGRAM_HEATING=1, PROGRAM_DRYING=2, PROGRAM_SMOKING=3 };
+enum ProgramId : uint8_t { PROGRAM_OFF=0, PROGRAM_HEATING=1, PROGRAM_DRYING=2, PROGRAM_SMOKING=3, PROGRAM_MANUAL=4 };
 
 struct PersistentSettings {
   uint32_t magic;
@@ -49,6 +49,7 @@ struct PersistentSettings {
   float steamHysteresis;
   float steamLow;
   float steamHigh;
+  float manualTarget;
 } cfg;
 
 float chamberRaw = DEVICE_DISCONNECTED_C;
@@ -71,6 +72,7 @@ float programLow() {
     case PROGRAM_HEATING: return 45.0f;
     case PROGRAM_DRYING: return 60.0f;
     case PROGRAM_SMOKING: return 80.0f;
+    case PROGRAM_MANUAL: return cfg.manualTarget;
     default: return 0.0f;
   }
 }
@@ -80,6 +82,7 @@ const char* programName() {
     case PROGRAM_HEATING: return "Отепление";
     case PROGRAM_DRYING: return "Обсушка";
     case PROGRAM_SMOKING: return "Копчение / Варка";
+    case PROGRAM_MANUAL: return "Ручная настройка";
     default: return "Выключено";
   }
 }
@@ -115,6 +118,7 @@ void defaults() {
   cfg.steamHysteresis = 0.5f;
   cfg.steamLow = 80.0f;
   cfg.steamHigh = 80.5f;
+  cfg.manualTarget = 70.0f;
 }
 
 void saveSettings() {
@@ -127,14 +131,15 @@ void saveSettings() {
 void loadSettings() {
   EEPROM.get(SETTINGS_ADDR, cfg);
   if (cfg.magic != SETTINGS_MAGIC || cfg.version != SETTINGS_VERSION ||
-      cfg.program > PROGRAM_SMOKING || cfg.pulseWorkSec < 5 || cfg.pulseWorkSec > 600 ||
+      cfg.program > PROGRAM_MANUAL || cfg.pulseWorkSec < 5 || cfg.pulseWorkSec > 600 ||
       cfg.pulseRestSec < 5 || cfg.pulseRestSec > 600 ||
       cfg.chamberOffset < -5.0f || cfg.chamberOffset > 5.0f ||
       cfg.steamOffset < -5.0f || cfg.steamOffset > 5.0f ||
       cfg.chamberHysteresis < 0.1f || cfg.chamberHysteresis > 5.0f ||
       cfg.steamHysteresis < 0.1f || cfg.steamHysteresis > 5.0f ||
       cfg.steamLow < 0.0f || cfg.steamLow > 120.0f ||
-      cfg.steamHigh <= cfg.steamLow || cfg.steamHigh > 125.0f) {
+      cfg.steamHigh <= cfg.steamLow || cfg.steamHigh > 125.0f ||
+      cfg.manualTarget < 30.0f || cfg.manualTarget > 120.0f) {
     defaults();
     saveSettings();
   }
@@ -232,6 +237,7 @@ void handleStatus() {
   j += ",\"programId\":" + String(cfg.program);
   j += ",\"targetLow\":" + String(programLow(),1);
   j += ",\"targetHigh\":" + String(programHigh(),1);
+  j += ",\"manualTarget\":" + String(cfg.manualTarget,1);
   j += ",\"heaterOutput\":" + jsonBool(heaterState);
   j += ",\"steamOutput\":" + jsonBool(steamState);
   j += ",\"outputsHardwareEnabled\":" + jsonBool(OUTPUTS_HARDWARE_ENABLED);
@@ -257,6 +263,12 @@ void handleProgram() {
   else if (p=="heating") { cfg.program=PROGRAM_HEATING; masterStop=false; }
   else if (p=="drying") { cfg.program=PROGRAM_DRYING; masterStop=false; }
   else if (p=="smoking") { cfg.program=PROGRAM_SMOKING; masterStop=false; }
+  else if (p=="manual") {
+    if (!server.hasArg("target") || !server.arg("target").length()) { server.send(400,"application/json","{\"error\":\"manual target required\"}"); return; }
+    float target=server.arg("target").toFloat();
+    if (target<30.0f || target>120.0f) { server.send(400,"application/json","{\"error\":\"manual target must be 30..120 C\"}"); return; }
+    cfg.manualTarget=target; cfg.program=PROGRAM_MANUAL; masterStop=false;
+  }
   else { server.send(400,"application/json","{\"error\":\"unknown program\"}"); return; }
   pulseWorkPhase=true; pulsePhaseStarted=millis(); chamberDemand=false;
   saveSettings();

@@ -10,13 +10,11 @@ import java.net.URLEncoder
 
 data class ThermostatStatus(
     val temperature: Double?,
-    val low: Double,
-    val high: Double,
-    val correction: Double,
     val sensorOk: Boolean,
-    val heater: Boolean,
-    val mode: String,
-    val wifi: Boolean
+    val ap: String,
+    val apIp: String,
+    val staConnected: Boolean,
+    val staIp: String
 )
 
 object ThermostatApi {
@@ -25,17 +23,17 @@ object ThermostatApi {
         path: String,
         method: String = "GET",
         params: Map<String, String> = emptyMap()
-    ): String {
+    ): String = run {
         val address = ip.trim().removePrefix("http://").removeSuffix("/")
-        require(address.isNotBlank()) { "Укажи IP контроллера" }
+        require(address.isNotBlank()) { "Укажи IP-адрес контроллера" }
 
         val connection = URL("http://$address$path")
             .openConnection() as HttpURLConnection
 
         try {
             connection.requestMethod = method
-            connection.connectTimeout = 2500
-            connection.readTimeout = 2500
+            connection.connectTimeout = 5000
+            connection.readTimeout = 5000
 
             if (method == "POST") {
                 connection.doOutput = true
@@ -60,7 +58,7 @@ object ThermostatApi {
             }
             val response = stream.bufferedReader().use { it.readText() }
             if (code !in 200..299) throw IOException("HTTP $code: $response")
-            return response
+            response
         } finally {
             connection.disconnect()
         }
@@ -72,27 +70,19 @@ object ThermostatApi {
             ThermostatStatus(
                 temperature = if (json.isNull("temperature")) null
                     else json.getDouble("temperature"),
-                low = json.getDouble("low"),
-                high = json.getDouble("high"),
-                correction = json.getDouble("correction"),
-                sensorOk = json.getBoolean("sensor_ok"),
-                heater = json.getBoolean("heater"),
-                mode = json.getString("mode"),
-                wifi = json.getBoolean("wifi")
+                sensorOk = json.optBoolean("sensorOK", false),
+                ap = json.optString("ap", "Koptilnya"),
+                apIp = json.optString("apIp", "192.168.4.1"),
+                staConnected = json.optBoolean("staConnected", false),
+                staIp = json.optString("staIp", "")
             )
         }
 
-    suspend fun saveSettings(
-        ip: String, low: String, high: String, correction: String
-    ) = withContext(Dispatchers.IO) {
-        request(ip, "/api/settings", "POST", mapOf(
-            "low" to low, "high" to high, "correction" to correction
-        ))
-    }
-
-    suspend fun setMode(ip: String, mode: String) =
+    suspend fun saveWiFi(ip: String, ssid: String, password: String) =
         withContext(Dispatchers.IO) {
-            require(mode == "auto" || mode == "off")
-            request(ip, "/api/mode", "POST", mapOf("mode" to mode))
+            request(ip, "/api/wifi", "POST", mapOf(
+                "ssid" to ssid,
+                "password" to password
+            ))
         }
 }

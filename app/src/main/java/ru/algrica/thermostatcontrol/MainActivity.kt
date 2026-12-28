@@ -227,7 +227,7 @@ private fun ThermostatScreen() {
                         Text("ТЕКУЩАЯ ТЕМПЕРАТУРА", color=Muted, fontSize=12.sp)
                         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
                             Text(status?.temperature?.let { "%.2f °C".format(it) } ?: "-- °C", color=White, fontSize=40.sp, fontWeight=FontWeight.Bold)
-                            Text(if(status?.sensorOk==true) "ДАТЧИК НОРМА" else "ОШИБКА ДАТЧИКА",
+                            Text(if(status?.sensorOk==true) "ДАТЧИК ИСПРАВЕН" else "ОШИБКА ДАТЧИКА",
                                 color=if(status?.sensorOk==true) Green else Color(0xFFFF7777))
                         }
                         Text("Программа: " + selectedProgram + " | " + (status?.targetLow ?: 0.0) + "–" + (status?.targetHigh ?: 0.0) + " °C", color=Muted)
@@ -254,13 +254,34 @@ private fun ThermostatScreen() {
                 Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Ручная температура ТЭНов", fontSize=20.sp, fontWeight=FontWeight.Bold)
-                        NumberField("Заданная температура, °C (0–125)", manualTarget, { manualTarget=it })
+                        NumberField("Заданная температура, °C (0–125)", manualTarget, { manualTarget=it },
+                            modifier=Modifier.fillMaxWidth(0.68f).align(Alignment.CenterHorizontally))
                         Button(enabled=!busy && ((manualTarget.toFloatOrNull() ?: -1f) in 0f..125f),
                             modifier=Modifier.fillMaxWidth(),
                             onClick={ runCommand { ThermostatApi.setProgram(ip,"manual", "%.1f".format(java.util.Locale.US, manualTarget.toFloat())) } }) {
                             Text(if (selectedProgram == "Ручная настройка") "ПРИМЕНИТЬ ТЕМПЕРАТУРУ" else "ЗАПУСТИТЬ РУЧНОЙ РЕЖИМ")
                         }
                         Text("Гистерезис ручного режима задаётся в настройках.", color=Muted, fontSize=12.sp)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                    Button(enabled=!busy, onClick={
+                        runCommand {
+                            ThermostatApi.saveSettings(ip, mapOf("steamEnabled" to "true"))
+                            steamEnabled = true
+                        }
+                    }, modifier=Modifier.weight(1f).height(56.dp),
+                        colors=ButtonDefaults.buttonColors(containerColor=Green), shape=RoundedCornerShape(14.dp)) {
+                        Text("ВКЛЮЧИТЬ\nПАРОГЕНЕРАТОР", fontSize=13.sp, fontWeight=FontWeight.Bold, color=Navy)
+                    }
+                    Button(enabled=!busy, onClick={
+                        runCommand {
+                            ThermostatApi.saveSettings(ip, mapOf("steamEnabled" to "false"))
+                            steamEnabled = false
+                        }
+                    }, modifier=Modifier.weight(1f).height(56.dp),
+                        colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636)), shape=RoundedCornerShape(14.dp)) {
+                        Text("ВЫКЛЮЧИТЬ\nПАРОГЕНЕРАТОР", fontSize=13.sp, fontWeight=FontWeight.Bold)
                     }
                 }
                 Button(enabled=!busy, onClick={page="settings"}, modifier=Modifier.fillMaxWidth().height(56.dp),
@@ -270,7 +291,7 @@ private fun ThermostatScreen() {
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                     Text("Настройки", fontSize=22.sp, fontWeight=FontWeight.Bold)
-                    TextButton(onClick={page="main"}) { Text("ГОТОВО") }
+                    Spacer(Modifier.width(1.dp))
                 }
                 Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -290,7 +311,6 @@ private fun ThermostatScreen() {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                             Text("Парогенератор", fontSize=21.sp, fontWeight=FontWeight.Bold)
-                            Switch(steamEnabled,{steamEnabled=it})
                         }
                         Text("Датчик: " + when {
                             status?.steamSensorOk==true -> "исправен"
@@ -352,7 +372,10 @@ private fun ThermostatScreen() {
                         "steamLow" to (steamLow.toFloatOrNull() ?: 80f).toString(),
                         "steamHigh" to (steamHigh.toFloatOrNull() ?: 80.5f).toString(),
                         "steamEnabled" to steamEnabled.toString())
-                    runCommand { ThermostatApi.saveSettings(ip,params) }
+                    runCommand {
+                        ThermostatApi.saveSettings(ip,params)
+                        page = "main"
+                    }
                 }) { Text(if(busy) "СОХРАНЕНИЕ…" else "СОХРАНИТЬ НАСТРОЙКИ") }
                 Text(message,color=Muted,fontSize=12.sp)
                 if(error.isNotBlank()) Text(error,color=Color(0xFFFF7777),fontSize=12.sp)
@@ -386,8 +409,13 @@ private fun SoundPickerRow(label: String, selected: String?, onChoose: () -> Uni
 }
 
 @Composable
-private fun NumberField(label:String,value:String,onChange:(String)->Unit) {
-    OutlinedTextField(value,onChange,label={Text(label)},modifier=Modifier.fillMaxWidth(),singleLine=true)
+private fun NumberField(
+    label:String,
+    value:String,
+    onChange:(String)->Unit,
+    modifier: Modifier = Modifier.fillMaxWidth()
+) {
+    OutlinedTextField(value,onChange,label={Text(label)},modifier=modifier,singleLine=true)
 }
 
 @Composable

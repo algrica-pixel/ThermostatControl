@@ -50,8 +50,8 @@ private fun ThermostatScreen() {
     var restSeconds by remember { mutableIntStateOf(60) }
     var steamOnTemp by remember { mutableStateOf("80.0") }
     var steamOffTemp by remember { mutableStateOf("80.5") }
-    var selectedProgram by remember { mutableStateOf("Нет") }
     var showStopConfirm by remember { mutableStateOf(false) }
+    val selectedProgram = status?.program ?: "Нет"
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(ip) {
@@ -76,7 +76,6 @@ private fun ThermostatScreen() {
                 action()
                 message = "Команда отправлена"
                 error = ""
-                delay(700)
                 status = ThermostatApi.getStatus(ip)
             } catch (e: Exception) {
                 error = e.message ?: "Ошибка запроса"
@@ -84,6 +83,10 @@ private fun ThermostatScreen() {
                 busy = false
             }
         }
+    }
+
+    fun chooseProgram(name: String, code: String) {
+        runCommand { ThermostatApi.setProgram(ip, code) }
     }
 
     MaterialTheme(colorScheme = darkColorScheme(
@@ -106,50 +109,32 @@ private fun ThermostatScreen() {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("НАСТРОЙКИ WI-FI", color = White, fontWeight = FontWeight.Bold)
                     Text("Подключи телефон к точке доступа Koptilnya.", color = Muted)
-                    OutlinedTextField(
-                        value = ip, onValueChange = { ip = it },
-                        label = { Text("Адрес контроллера") },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = wifiSsid, onValueChange = { wifiSsid = it },
-                        label = { Text("Имя домашней сети Wi-Fi") },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = wifiPassword, onValueChange = { wifiPassword = it },
-                        label = { Text("Пароль домашней сети") },
+                    OutlinedTextField(ip, { ip = it }, label = { Text("Адрес контроллера") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(wifiSsid, { wifiSsid = it }, label = { Text("Имя домашней сети Wi-Fi") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(wifiPassword, { wifiPassword = it }, label = { Text("Пароль домашней сети") },
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
-                        visualTransformation = PasswordVisualTransformation()
-                    )
-                    Button(
-                        enabled = !busy && wifiSsid.isNotBlank() &&
-                            (wifiPassword.isEmpty() || wifiPassword.length >= 8),
-                        modifier = Modifier.fillMaxWidth(),
-                        onClick = {
+                        visualTransformation = PasswordVisualTransformation())
+                    Button(enabled = !busy && wifiSsid.isNotBlank() &&
+                        (wifiPassword.isEmpty() || wifiPassword.length >= 8),
+                        modifier = Modifier.fillMaxWidth(), onClick = {
                             runCommand {
                                 ThermostatApi.saveWiFi(ip, wifiSsid.trim(), wifiPassword)
                                 wifiPassword = ""
                             }
-                        }
-                    ) { Text(if (busy) "Подождите…" else "Сохранить и подключить") }
+                        }) { Text(if (busy) "Подождите…" else "Сохранить и подключить") }
                     Text("Точка доступа: ${status?.ap ?: "Koptilnya"} (${status?.apIp ?: "192.168.4.1"})", color = Muted)
-                    Text(
-                        "Домашняя сеть: " + if (status?.staConnected == true)
-                            "подключена, IP ${status?.staIp}" else "не подключена",
-                        color = Muted
-                    )
+                    Text("Домашняя сеть: " + if (status?.staConnected == true)
+                        "подключена, IP ${status?.staIp}" else "не подключена", color = Muted)
                     Text(message, color = Muted, fontSize = 12.sp)
                     if (error.isNotBlank()) Text(error, color = Color(0xFFFF7777), fontSize = 12.sp)
                 }
             }
 
             Card(colors = CardDefaults.cardColors(containerColor = Panel), shape = RoundedCornerShape(18.dp)) {
-                Row(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
                     Column {
                         Text("ТЕКУЩАЯ ТЕМПЕРАТУРА", color = Muted, fontSize = 12.sp)
                         Text(status?.temperature?.let { "%.2f °C".format(it) } ?: "-- °C",
@@ -168,8 +153,7 @@ private fun ThermostatScreen() {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("Тэны", fontSize = 25.sp, fontWeight = FontWeight.Bold)
-                        Text(if (heaterOn) "Включены (демо)" else "Выключены",
-                            color = if (heaterOn) Green else Muted)
+                        Text("Выход физически заблокирован", color = Muted)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         ModeButton("Обычный режим", !pulse, Modifier.weight(1f)) { pulse = false }
@@ -189,13 +173,7 @@ private fun ThermostatScreen() {
                             SmallButton("+") { restSeconds = (restSeconds + 5).coerceAtMost(600) }
                         }
                     } else {
-                        Text("Температурное управление будет доступно после подключения алгоритма ESP8266.", color = Muted)
-                    }
-                    Button(onClick = {
-                        heaterOn = !heaterOn
-                        message = "Это демонстрационное переключение — команда на ESP8266 не отправляется"
-                    }, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (heaterOn) "Остановить (демо)" else "Запустить (демо)")
+                        Text("Температурное управление будет добавлено следующим этапом.", color = Muted)
                     }
                 }
             }
@@ -205,10 +183,7 @@ private fun ThermostatScreen() {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
                         Text("Парогенератор", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                        Switch(checked = steamOn, onCheckedChange = {
-                            steamOn = it
-                            message = "Это демонстрационное переключение — команда на ESP8266 не отправляется"
-                        })
+                        Text("Выход выключен", color = Muted)
                     }
                     OutlinedTextField(steamOnTemp, { steamOnTemp = it },
                         label = { Text("Температура включения, °C") }, modifier = Modifier.fillMaxWidth())
@@ -220,43 +195,43 @@ private fun ThermostatScreen() {
             Card(colors = CardDefaults.cardColors(containerColor = Panel)) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Программы", fontSize = 21.sp, fontWeight = FontWeight.Bold)
-                    ProgramRow("Отепление", "45–45.5 °C", selectedProgram == "Отепление") { selectedProgram = "Отепление" }
-                    ProgramRow("Обсушка", "60–60.5 °C", selectedProgram == "Обсушка") { selectedProgram = "Обсушка" }
-                    ProgramRow("Копчение / Варка", "80–80.5 °C", selectedProgram == "Копчение / Варка") {
-                        selectedProgram = "Копчение / Варка"
+                    ProgramRow("Отепление", "45–45.5 °C", selectedProgram == "Отепление", busy) {
+                        chooseProgram("Отепление", "heating")
                     }
-                    Text("Выбрана программа: $selectedProgram", color = Green)
+                    ProgramRow("Обсушка", "60–60.5 °C", selectedProgram == "Обсушка", busy) {
+                        chooseProgram("Обсушка", "drying")
+                    }
+                    ProgramRow("Копчение / Варка", "80–80.5 °C",
+                        selectedProgram == "Копчение / Варка", busy) {
+                        chooseProgram("Копчение / Варка", "smoking")
+                    }
+                    Text("Выбрана контроллером: $selectedProgram", color = Green)
+                    Text("Пороги: ${status?.targetLow?.let { "%.1f".format(it) } ?: "—"} – " +
+                        "${status?.targetHigh?.let { "%.1f".format(it) } ?: "—"} °C", color = Muted)
                 }
             }
 
-            Button(onClick = { showStopConfirm = true },
-                modifier = Modifier.fillMaxWidth().height(58.dp),
+            Button(onClick = { showStopConfirm = true }, modifier = Modifier.fillMaxWidth().height(58.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE32636)),
                 shape = RoundedCornerShape(14.dp)) {
                 Text("ВЫКЛЮЧИТЬ НАГРЕВ", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
             if (showStopConfirm) {
-                AlertDialog(
-                    onDismissRequest = { showStopConfirm = false },
+                AlertDialog(onDismissRequest = { showStopConfirm = false },
                     title = { Text("Выключить нагрев?") },
-                    text = { Text("Тэны будут выключены. Вы уверены, что хотите продолжить?") },
+                    text = { Text("Сбросить выбранную программу? Физические выходы в этой версии всегда выключены.") },
                     confirmButton = {
                         Button(onClick = {
-                            heaterOn = false
-                            steamOn = false
-                            message = "Отключено только на демонстрационном экране"
+                            runCommand { ThermostatApi.setProgram(ip, "off") }
                             showStopConfirm = false
                         }, colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE32636))) {
                             Text("Да, выключить")
                         }
                     },
-                    dismissButton = {
-                        TextButton(onClick = { showStopConfirm = false }) { Text("Отмена") }
-                    },
-                    containerColor = Panel, titleContentColor = White, textContentColor = Muted
-                )
+                    dismissButton = { TextButton(onClick = { showStopConfirm = false }) { Text("Отмена") } },
+                    containerColor = Panel, titleContentColor = White, textContentColor = Muted)
             }
-            Text("ВНИМАНИЕ: управление нагревателями пока демонстрационное. Реальные выходы ESP8266 не управляются.",
+            Text("ТЕСТОВЫЙ ЭТАП: команды выбора программы сохраняются в ESP8266. Выходы D5 и D6 программно удерживаются в LOW и не включают нагрузку.",
                 color = Color(0xFFFFD27A), fontSize = 12.sp)
         }
     }
@@ -277,8 +252,8 @@ private fun SmallButton(label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ProgramRow(name: String, range: String, selected: Boolean, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth(),
+private fun ProgramRow(name: String, range: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = if (selected) Color(0xFF174B39) else Color.Transparent)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(name, color = White)

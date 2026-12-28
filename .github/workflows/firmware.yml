@@ -24,4 +24,6 @@ jobs:
           arduino-cli lib install OneWire
           arduino-cli lib install DallasTemperature
       - name: Compile NodeMCU firmware
-        run: arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --warnings all firmware/Koptilnya_WiFi.ino
+        run: mkdir -p /tmp/Koptilnya_WiFi
+          cp firmware/Koptilnya_WiFi.ino /tmp/Koptilnya_WiFi/Koptilnya_WiFi.ino
+          arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --warnings all /tmp/Koptilnya_WiFi

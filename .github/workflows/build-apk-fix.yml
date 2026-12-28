@@ -7,6 +7,8 @@ on:
       - fix/program-buttons-click
       - ui/swap-settings-stop-buttons
       - feature/home-wifi-control
+      - feature/enable-relay-outputs
+  workflow_dispatch:
 
 jobs:
   build:

@@ -442,3 +442,5 @@ private fun ProgramRow(name:String,selected:Boolean,enabled:Boolean,onClick:()->
         }
     }
 }
+
+// Keep the Compose screen clear of system navigation and the on-screen keyboard.

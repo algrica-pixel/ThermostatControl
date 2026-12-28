@@ -240,13 +240,13 @@ private fun ThermostatScreen() {
                 Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Программы", fontSize=21.sp, fontWeight=FontWeight.Bold)
-                        ProgramRow("Отепление","45–45.5 °C",selectedProgram=="Отепление",!busy) {
+                        ProgramRow("Отепление",selectedProgram=="Отепление",!busy) {
                             runProgramCommand("heating", "Отепление")
                         }
-                        ProgramRow("Обсушка","60–60.5 °C",selectedProgram=="Обсушка",!busy) {
+                        ProgramRow("Обсушка",selectedProgram=="Обсушка",!busy) {
                             runProgramCommand("drying", "Обсушка")
                         }
-                        ProgramRow("Копчение / Варка","80–80.5 °C",selectedProgram=="Копчение / Варка",!busy) {
+                        ProgramRow("Копчение / Варка",selectedProgram=="Копчение / Варка",!busy) {
                             runProgramCommand("smoking", "Копчение / Варка")
                         }
                     }
@@ -391,7 +391,7 @@ private fun NumberField(label:String,value:String,onChange:(String)->Unit) {
 }
 
 @Composable
-private fun ProgramRow(name:String,range:String,selected:Boolean,enabled:Boolean,onClick:()->Unit) {
+private fun ProgramRow(name:String,selected:Boolean,enabled:Boolean,onClick:()->Unit) {
     Button(
         onClick = onClick,
         enabled = enabled,
@@ -409,8 +409,7 @@ private fun ProgramRow(name:String,range:String,selected:Boolean,enabled:Boolean
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(name, color = White)
-            Text(range, color = White)
+            Text(name, color = White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
             Text(if (selected) "Выбрано" else "Выбрать", color = Green)
         }
     }

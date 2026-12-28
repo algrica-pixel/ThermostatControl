@@ -190,23 +190,42 @@ void applyControl() {
   const unsigned long now = millis();
 
   if (!masterStop && cfg.program != PROGRAM_OFF && chamberOK) {
+    // Температурный гистерезис имеет приоритет над импульсным таймером.
+    // Импульсы разрешены только между нижним и верхним порогами.
+    const float low = programLow();
+    const float high = programHigh();
+    const bool demandBeforeUpdate = chamberDemand;
+    if (chamberTemp <= low) chamberDemand = true;
+    if (chamberTemp >= high) chamberDemand = false;
+
     if (cfg.pulseEnabled) {
-      unsigned long phaseMs = (unsigned long)(pulseWorkPhase ? cfg.pulseWorkSec : cfg.pulseRestSec) * 1000UL;
-      if (now - pulsePhaseStarted >= phaseMs) {
-        pulseWorkPhase = !pulseWorkPhase;
+      if (!chamberDemand) {
+        // При достижении верхнего порога останавливаем нагрев и
+        // подготавливаем новый рабочий импульс к следующему запросу тепла.
+        pulseWorkPhase = true;
         pulsePhaseStarted = now;
+        heaterRequest = false;
+      } else {
+        // Новый запрос тепла всегда начинается с рабочей фазы.
+        if (!demandBeforeUpdate) {
+          pulseWorkPhase = true;
+          pulsePhaseStarted = now;
+        }
+        unsigned long phaseMs = (unsigned long)(pulseWorkPhase ? cfg.pulseWorkSec : cfg.pulseRestSec) * 1000UL;
+        if (now - pulsePhaseStarted >= phaseMs) {
+          pulseWorkPhase = !pulseWorkPhase;
+          pulsePhaseStarted = now;
+        }
+        heaterRequest = pulseWorkPhase;
       }
-      heaterRequest = pulseWorkPhase;
     } else {
-      float low = programLow();
-      float high = programHigh();
-      if (chamberTemp <= low) chamberDemand = true;
-      if (chamberTemp >= high) chamberDemand = false;
       heaterRequest = chamberDemand;
     }
   } else {
     heaterRequest = false;
     chamberDemand = false;
+    pulseWorkPhase = true;
+    pulsePhaseStarted = now;
   }
 
   // Парогенератор имеет отдельный датчик и собственный гистерезис.

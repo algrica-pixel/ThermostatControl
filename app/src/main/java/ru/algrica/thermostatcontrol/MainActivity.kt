@@ -89,9 +89,10 @@ private fun ThermostatScreen() {
     var showStopConfirm by remember { mutableStateOf(false) }
     val selectedProgram = status?.program ?: "Нет"
     val scope = rememberCoroutineScope()
+    var settingsLoaded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(status) {
-        status?.let {
+    LaunchedEffect(status?.apIp) {
+        if (!settingsLoaded) status?.let {
             pulse = it.pulseEnabled
             pulseWork = it.pulseWorkSec.toString()
             pulseRest = it.pulseRestSec.toString()
@@ -102,6 +103,7 @@ private fun ThermostatScreen() {
             steamLow = it.steamLow.toString()
             steamHigh = it.steamHigh.toString()
             steamEnabled = it.steamEnabled
+            settingsLoaded = true
         }
     }
 

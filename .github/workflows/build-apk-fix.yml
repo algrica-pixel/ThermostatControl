@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/program-command-feedback
+      - fix/program-buttons-click
 
 jobs:
   build:

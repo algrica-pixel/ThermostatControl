@@ -76,7 +76,10 @@ float programLow() {
     default: return 0.0f;
   }
 }
-float programHigh() { return programLow() + (cfg.program == PROGRAM_OFF ? 0.0f : cfg.chamberHysteresis); }
+float programHigh() {
+  if (cfg.program == PROGRAM_OFF) return 0.0f;
+  return min(programLow() + cfg.chamberHysteresis, 125.0f);
+}
 const char* programName() {
   switch (cfg.program) {
     case PROGRAM_HEATING: return "Отепление";
@@ -101,7 +104,7 @@ void writeOutputs(bool heater, bool steam) {
   }
 }
 
-bool validTemp(float t) { return t != DEVICE_DISCONNECTED_C && t > -55.0f && t < 125.0f; }
+bool validTemp(float t) { return t != DEVICE_DISCONNECTED_C && t > -55.0f && t <= 125.0f; }
 
 void defaults() {
   memset(&cfg, 0, sizeof(cfg));
@@ -139,7 +142,7 @@ void loadSettings() {
       cfg.steamHysteresis < 0.1f || cfg.steamHysteresis > 5.0f ||
       cfg.steamLow < 0.0f || cfg.steamLow > 120.0f ||
       cfg.steamHigh <= cfg.steamLow || cfg.steamHigh > 125.0f ||
-      cfg.manualTarget < 30.0f || cfg.manualTarget > 120.0f) {
+      cfg.manualTarget < 0.0f || cfg.manualTarget > 125.0f) {
     defaults();
     saveSettings();
   }
@@ -266,7 +269,7 @@ void handleProgram() {
   else if (p=="manual") {
     if (!server.hasArg("target") || !server.arg("target").length()) { server.send(400,"application/json","{\"error\":\"manual target required\"}"); return; }
     float target=server.arg("target").toFloat();
-    if (target<30.0f || target>120.0f) { server.send(400,"application/json","{\"error\":\"manual target must be 30..120 C\"}"); return; }
+    if (target<0.0f || target>125.0f) { server.send(400,"application/json","{\"error\":\"manual target must be 0..125 C\"}"); return; }
     cfg.manualTarget=target; cfg.program=PROGRAM_MANUAL; masterStop=false;
   }
   else { server.send(400,"application/json","{\"error\":\"unknown program\"}"); return; }

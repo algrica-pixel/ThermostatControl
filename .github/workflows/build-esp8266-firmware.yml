@@ -1,0 +1,41 @@
+name: Build ESP8266 firmware
+
+on:
+  push:
+    branches:
+      - fix/pulse-temperature-control
+    paths:
+      - "firmware/**"
+      - ".github/workflows/build-esp8266-firmware.yml"
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout project
+        uses: actions/checkout@v4
+
+      - name: Set up Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP8266 platform
+        run: |
+          arduino-cli core update-index --additional-urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+          arduino-cli core install esp8266:esp8266 --additional-urls https://arduino.esp8266.com/stable/package_esp8266com_index.json
+
+      - name: Install libraries
+        run: |
+          arduino-cli lib install OneWire
+          arduino-cli lib install DallasTemperature
+
+      - name: Compile for NodeMCU ESP8266
+        run: |
+          arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --output-dir build/firmware firmware/Koptilnya_WiFi.ino
+
+      - name: Upload firmware
+        uses: actions/upload-artifact@v4
+        with:
+          name: Koptilnya-ESP8266-firmware
+          path: build/firmware/*
+          if-no-files-found: error

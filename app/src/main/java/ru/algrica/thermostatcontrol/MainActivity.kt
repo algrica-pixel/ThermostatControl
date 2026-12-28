@@ -204,9 +204,16 @@ private fun ThermostatScreen() {
                 Text("algrica@yandex.ru", fontSize=14.sp, color=White)
             }
             if (page == "main") {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.End) {
-                    OutlinedButton(onClick={page="settings"}) { Text("НАСТРОЙКИ") }
+                Button(enabled=!busy, onClick={showStopConfirm=true}, modifier=Modifier.fillMaxWidth().height(56.dp),
+                    colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636)), shape=RoundedCornerShape(14.dp)) {
+                    Text("ВЫКЛЮЧИТЬ НАГРЕВ",fontSize=18.sp,fontWeight=FontWeight.Bold)
                 }
+                if(showStopConfirm) AlertDialog(onDismissRequest={showStopConfirm=false},
+                    title={Text("Выключить нагрев?")}, text={Text("Контроллер остановит программу ТЭНов. Парогенератор управляется отдельно.")},
+                    confirmButton={Button(onClick={runCommand { ThermostatApi.setProgram(ip,"off") };showStopConfirm=false},
+                        colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636))) { Text("Да, выключить") }},
+                    dismissButton={TextButton(onClick={showStopConfirm=false}) { Text("Отмена") }},
+                    containerColor=Panel,titleContentColor=White,textContentColor=Muted)
                 Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("ТЕКУЩАЯ ТЕМПЕРАТУРА", color=Muted, fontSize=12.sp)
@@ -250,16 +257,9 @@ private fun ThermostatScreen() {
                         Text("Гистерезис ручного режима задаётся в настройках.", color=Muted, fontSize=12.sp)
                     }
                 }
-                Button(enabled=!busy, onClick={showStopConfirm=true}, modifier=Modifier.fillMaxWidth().height(56.dp),
-                    colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636)), shape=RoundedCornerShape(14.dp)) {
-                    Text("ВЫКЛЮЧИТЬ НАГРЕВ",fontSize=18.sp,fontWeight=FontWeight.Bold)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.End) {
+                    OutlinedButton(onClick={page="settings"}) { Text("НАСТРОЙКИ") }
                 }
-                if(showStopConfirm) AlertDialog(onDismissRequest={showStopConfirm=false},
-                    title={Text("Выключить нагрев?")}, text={Text("Контроллер остановит программу ТЭНов. Парогенератор управляется отдельно.")},
-                    confirmButton={Button(onClick={runCommand { ThermostatApi.setProgram(ip,"off") };showStopConfirm=false},
-                        colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636))) { Text("Да, выключить") }},
-                    dismissButton={TextButton(onClick={showStopConfirm=false}) { Text("Отмена") }},
-                    containerColor=Panel,titleContentColor=White,textContentColor=Muted)
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                     Text("Настройки", fontSize=22.sp, fontWeight=FontWeight.Bold)

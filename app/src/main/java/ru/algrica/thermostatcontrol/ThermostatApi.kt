@@ -11,7 +11,7 @@ import java.net.URLEncoder
 data class ThermostatStatus(
     val temperature: Double?, val sensorOk: Boolean, val ap: String, val apIp: String,
     val staConnected: Boolean, val staIp: String, val program: String,
-    val targetLow: Double, val targetHigh: Double,
+    val targetLow: Double, val targetHigh: Double, val manualTarget: Double,
     val steamTemperature: Double?, val steamSensorOk: Boolean, val steamSensorFound: Boolean,
     val heaterOutput: Boolean, val steamOutput: Boolean, val outputsHardwareEnabled: Boolean,
     val masterStop: Boolean, val pulseEnabled: Boolean, val pulseWorkSec: Int, val pulseRestSec: Int,
@@ -55,6 +55,7 @@ object ThermostatApi {
             apIp = j.optString("apIp", "192.168.4.1"), staConnected = j.optBoolean("staConnected"),
             staIp = j.optString("staIp"), program = j.optString("program", "Выключено"),
             targetLow = j.optDouble("targetLow"), targetHigh = j.optDouble("targetHigh"),
+            manualTarget = j.optDouble("manualTarget",70.0),
             steamTemperature = if (j.isNull("steamTemperature")) null else j.optDouble("steamTemperature"),
             steamSensorOk = j.optBoolean("steamSensorOK"), steamSensorFound = j.optBoolean("steamSensorFound"),
             heaterOutput = j.optBoolean("heaterOutput"), steamOutput = j.optBoolean("steamOutput"),
@@ -74,7 +75,9 @@ object ThermostatApi {
     suspend fun saveWiFi(ip: String, ssid: String, password: String) = withContext(Dispatchers.IO) {
         request(ip, "/api/wifi", "POST", mapOf("ssid" to ssid, "password" to password))
     }
-    suspend fun setProgram(ip: String, program: String) = withContext(Dispatchers.IO) {
-        request(ip, "/api/program", "POST", mapOf("program" to program))
+    suspend fun setProgram(ip: String, program: String, target: String? = null) = withContext(Dispatchers.IO) {
+        val params = mutableMapOf("program" to program)
+        if (target != null) params["target"] = target
+        request(ip, "/api/program", "POST", params)
     }
 }

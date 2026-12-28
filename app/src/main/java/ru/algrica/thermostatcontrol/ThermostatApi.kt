@@ -14,7 +14,10 @@ data class ThermostatStatus(
     val ap: String,
     val apIp: String,
     val staConnected: Boolean,
-    val staIp: String
+    val staIp: String,
+    val program: String,
+    val targetLow: Double,
+    val targetHigh: Double
 )
 
 object ThermostatApi {
@@ -26,7 +29,6 @@ object ThermostatApi {
     ): String = run {
         val address = ip.trim().removePrefix("http://").removeSuffix("/")
         require(address.isNotBlank()) { "Укажи IP-адрес контроллера" }
-
         val connection = URL("http://$address$path").openConnection() as HttpURLConnection
         try {
             connection.requestMethod = method
@@ -34,13 +36,9 @@ object ThermostatApi {
             connection.readTimeout = 5000
             if (method == "POST") {
                 connection.doOutput = true
-                connection.setRequestProperty(
-                    "Content-Type",
-                    "application/x-www-form-urlencoded; charset=UTF-8"
-                )
+                connection.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8")
                 val body = params.entries.joinToString("&") {
-                    URLEncoder.encode(it.key, "UTF-8") + "=" +
-                        URLEncoder.encode(it.value, "UTF-8")
+                    URLEncoder.encode(it.key, "UTF-8") + "=" + URLEncoder.encode(it.value, "UTF-8")
                 }
                 connection.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             }
@@ -63,12 +61,18 @@ object ThermostatApi {
             ap = json.optString("ap", "Koptilnya"),
             apIp = json.optString("apIp", "192.168.4.1"),
             staConnected = json.optBoolean("staConnected", false),
-            staIp = json.optString("staIp", "")
+            staIp = json.optString("staIp", ""),
+            program = json.optString("program", "Нет"),
+            targetLow = json.optDouble("targetLow", 0.0),
+            targetHigh = json.optDouble("targetHigh", 0.0)
         )
     }
 
-    suspend fun saveWiFi(ip: String, ssid: String, password: String) =
-        withContext(Dispatchers.IO) {
-            request(ip, "/api/wifi", "POST", mapOf("ssid" to ssid, "password" to password))
-        }
+    suspend fun saveWiFi(ip: String, ssid: String, password: String) = withContext(Dispatchers.IO) {
+        request(ip, "/api/wifi", "POST", mapOf("ssid" to ssid, "password" to password))
+    }
+
+    suspend fun setProgram(ip: String, program: String) = withContext(Dispatchers.IO) {
+        request(ip, "/api/program", "POST", mapOf("program" to program))
+    }
 }

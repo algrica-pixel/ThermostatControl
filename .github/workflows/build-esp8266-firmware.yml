@@ -31,9 +31,9 @@ jobs:
 
       - name: Compile for NodeMCU ESP8266
         run: |
-          mkdir -p build/sketch build/firmware
-          cp firmware/Koptilnya_WiFi.ino build/sketch/Koptilnya_WiFi.ino
-          arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --output-dir build/firmware build/sketch
+          mkdir -p build/Koptilnya_WiFi build/firmware
+          cp firmware/Koptilnya_WiFi.ino build/Koptilnya_WiFi/Koptilnya_WiFi.ino
+          arduino-cli compile --fqbn esp8266:esp8266:nodemcuv2 --output-dir build/firmware build/Koptilnya_WiFi
 
       - name: Upload firmware
         uses: actions/upload-artifact@v4

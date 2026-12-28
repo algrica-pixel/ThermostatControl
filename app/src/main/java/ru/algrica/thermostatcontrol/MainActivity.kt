@@ -197,6 +197,7 @@ private fun ThermostatScreen() {
                         else -> "не найден"
                     }, color=if(status?.steamSensorOk==true) Green else Color(0xFFFFD27A))
                     Text("Температура: " + (status?.steamTemperature?.let { "%.2f °C".format(it) } ?: "--"), color=White)
+                    Text("Выход парогенератора: " + if(status?.steamOutput==true) "ВКЛ" else "ВЫКЛ", color=if(status?.steamOutput==true) Green else Muted)
                     NumberField("Включение, °C",steamLow,{steamLow=it})
                     NumberField("Отключение, °C",steamHigh,{steamHigh=it})
                     NumberField("Коррекция датчика парогенератора, °C",steamOffset,{steamOffset=it})
@@ -224,7 +225,7 @@ private fun ThermostatScreen() {
                 Text("ВЫКЛЮЧИТЬ НАГРЕВ",fontSize=18.sp,fontWeight=FontWeight.Bold)
             }
             if(showStopConfirm) AlertDialog(onDismissRequest={showStopConfirm=false},
-                title={Text("Выключить нагрев?")}, text={Text("Контроллер остановит программу и оба выхода.")},
+                title={Text("Выключить нагрев?")}, text={Text("Контроллер остановит программу ТЭНов. Парогенератор управляется отдельно.")},
                 confirmButton={Button(onClick={runCommand { ThermostatApi.setProgram(ip,"off") };showStopConfirm=false},
                     colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636))) { Text("Да, выключить") }},
                 dismissButton={TextButton(onClick={showStopConfirm=false}) { Text("Отмена") }},

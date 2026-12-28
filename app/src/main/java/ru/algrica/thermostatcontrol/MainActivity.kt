@@ -233,8 +233,6 @@ private fun ThermostatScreen() {
                         Text("Программа: " + selectedProgram + " | " + (status?.targetLow ?: 0.0) + "–" + (status?.targetHigh ?: 0.0) + " °C", color=Muted)
                         Text("ТЭНы: " + if(status?.heaterOutput==true) "ВКЛ" else "ВЫКЛ", color=if(status?.heaterOutput==true) Green else Muted)
                         Text("Парогенератор: " + if(status?.steamOutput==true) "ВКЛ" else "ВЫКЛ", color=if(status?.steamOutput==true) Green else Muted)
-                        if (status?.outputsHardwareEnabled != true)
-                            Text("Силовые выходы заблокированы в прошивке", color=Color(0xFFFFD27A))
                     }
                 }
                 Text(message, color=Muted, fontSize=12.sp)

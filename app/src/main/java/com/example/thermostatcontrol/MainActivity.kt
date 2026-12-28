@@ -1,11 +1,10 @@
-package com.example.thermostatcontrol
+package ru.algrica.thermostatcontrol
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,18 +12,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
@@ -95,7 +91,8 @@ private fun ThermostatScreen() {
         Text("Автоматика для коптильни", style = MaterialTheme.typography.headlineSmall)
         Text("algrica@yandex.ru", style = MaterialTheme.typography.bodySmall)
 
-        OutlinedTextField(
+        Text("Адрес контроллера")
+        androidx.compose.material3.OutlinedTextField(
             value = ip,
             onValueChange = { ip = it },
             label = { Text("IP-адрес NodeMCU") },
@@ -113,7 +110,7 @@ private fun ThermostatScreen() {
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text("НАСТРОЙКИ WI-FI", style = MaterialTheme.typography.titleMedium)
-                Text("Сначала подключи телефон к сети Koptilnya.")
+                Text("Подключи телефон к сети Koptilnya.")
                 OutlinedTextField(
                     value = wifiSsid,
                     onValueChange = { wifiSsid = it },
@@ -142,10 +139,7 @@ private fun ThermostatScreen() {
                 ) {
                     Text("Сохранить и подключить")
                 }
-                Text(
-                    "Сеть контроллера: ${status?.ap ?: "Koptilnya"} " +
-                        "(${status?.apIp ?: "192.168.4.1"})"
-                )
+                Text("Сеть контроллера: ${status?.ap ?: "Koptilnya"} (${status?.apIp ?: "192.168.4.1"})")
                 Text(
                     "Домашний Wi-Fi: " +
                         if (status?.staConnected == true)
@@ -174,8 +168,8 @@ private fun ThermostatScreen() {
 
         HorizontalDivider()
         Text(
-            "Управление нагревателями пока не подключено. " +
-                "Эта версия приложения предназначена только для проверки связи и настройки Wi-Fi.",
+            "Эта версия проверяет связь и настройку Wi-Fi. " +
+                "Управление нагревателями пока не подключено.",
             style = MaterialTheme.typography.bodySmall
         )
         Spacer(Modifier.height(8.dp))

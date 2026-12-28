@@ -151,6 +151,19 @@ private fun ThermostatScreen() {
         }
     }
 
+    fun runProgramCommand(program: String, expectedProgram: String) {
+        runCommand {
+            ThermostatApi.setProgram(ip, program)
+            val confirmed = ThermostatApi.getStatus(ip)
+            status = confirmed
+            if (confirmed.program != expectedProgram) {
+                throw IllegalStateException(
+                    "Контроллер не подтвердил запуск «" + expectedProgram + "». Сейчас: «" + confirmed.program + "»"
+                )
+            }
+        }
+    }
+
     LaunchedEffect(status?.apIp) {
         if (!settingsLoaded) status?.let {
             pulse = it.pulseEnabled
@@ -215,13 +228,13 @@ private fun ThermostatScreen() {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Программы", fontSize=21.sp, fontWeight=FontWeight.Bold)
                         ProgramRow("Отепление","45–45.5 °C",selectedProgram=="Отепление",busy) {
-                            runCommand { ThermostatApi.setProgram(ip,"heating") }
+                            runProgramCommand("heating", "Отепление")
                         }
                         ProgramRow("Обсушка","60–60.5 °C",selectedProgram=="Обсушка",busy) {
-                            runCommand { ThermostatApi.setProgram(ip,"drying") }
+                            runProgramCommand("drying", "Обсушка")
                         }
                         ProgramRow("Копчение / Варка","80–80.5 °C",selectedProgram=="Копчение / Варка",busy) {
-                            runCommand { ThermostatApi.setProgram(ip,"smoking") }
+                            runProgramCommand("smoking", "Копчение / Варка")
                         }
                     }
                 }

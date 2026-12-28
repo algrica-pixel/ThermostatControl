@@ -253,7 +253,7 @@ void handleStatus() {
 void handleProgram() {
   if (!server.hasArg("program")) { server.send(400,"application/json","{\"error\":\"program required\"}"); return; }
   String p=server.arg("program");
-  if (p=="off") { cfg.program=PROGRAM_OFF; masterStop=true; }
+  if (p=="off") { cfg.program=PROGRAM_OFF; masterStop=false; }
   else if (p=="heating") { cfg.program=PROGRAM_HEATING; masterStop=false; }
   else if (p=="drying") { cfg.program=PROGRAM_DRYING; masterStop=false; }
   else if (p=="smoking") { cfg.program=PROGRAM_SMOKING; masterStop=false; }
@@ -292,6 +292,7 @@ void handleSettings() {
   if (server.hasArg("pulseEnabled")) next.pulseEnabled=server.arg("pulseEnabled")=="true";
   if (server.hasArg("steamEnabled")) next.steamEnabled=server.arg("steamEnabled")=="true";
   if (next.steamHigh<=next.steamLow) { server.send(400,"application/json","{\"error\":\"steamHigh must exceed steamLow\"}"); return; }
+  next.steamHysteresis = next.steamHigh - next.steamLow;
   cfg=next; saveSettings(); applyControl();
   server.send(200,"application/json","{\"saved\":true}");
 }

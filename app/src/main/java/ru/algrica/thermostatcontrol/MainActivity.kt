@@ -138,13 +138,15 @@ private fun ThermostatScreen() {
         if (busy) return
         scope.launch {
             busy = true
+            message = "Выполняется команда контроллера…"
+            error = ""
             try {
                 action()
-                error = ""
                 status = ThermostatApi.getStatus(ip)
-                message = "Связь с контроллером установлена"
+                message = "Команда выполнена. Связь с контроллером установлена"
             } catch (e: Exception) {
                 error = e.message ?: "Ошибка запроса"
+                message = "Не удалось выполнить команду"
             } finally { busy = false }
         }
     }
@@ -207,6 +209,8 @@ private fun ThermostatScreen() {
                             Text("Силовые выходы заблокированы в прошивке", color=Color(0xFFFFD27A))
                     }
                 }
+                Text(message, color=Muted, fontSize=12.sp)
+                if (error.isNotBlank()) Text(error, color=Color(0xFFFF7777), fontSize=12.sp)
                 Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Программы", fontSize=21.sp, fontWeight=FontWeight.Bold)

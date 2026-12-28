@@ -224,8 +224,8 @@ private fun ThermostatScreen() {
                 Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Ручная температура ТЭНов", fontSize=20.sp, fontWeight=FontWeight.Bold)
-                        NumberField("Заданная температура, °C (30–120)", manualTarget, { manualTarget=it })
-                        Button(enabled=!busy && ((manualTarget.toFloatOrNull() ?: 0f) in 30f..120f),
+                        NumberField("Заданная температура, °C (0–125)", manualTarget, { manualTarget=it })
+                        Button(enabled=!busy && ((manualTarget.toFloatOrNull() ?: -1f) in 0f..125f),
                             modifier=Modifier.fillMaxWidth(),
                             onClick={ runCommand { ThermostatApi.setProgram(ip,"manual", "%.1f".format(java.util.Locale.US, manualTarget.toFloat())) } }) {
                             Text(if (selectedProgram == "Ручная настройка") "ПРИМЕНИТЬ ТЕМПЕРАТУРУ" else "ЗАПУСТИТЬ РУЧНОЙ РЕЖИМ")

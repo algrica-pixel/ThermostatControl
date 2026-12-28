@@ -84,7 +84,6 @@ private fun ThermostatScreen() {
     var chamberOffset by remember { mutableStateOf("0.0") }
     var steamOffset by remember { mutableStateOf("0.0") }
     var chamberHyst by remember { mutableStateOf("0.5") }
-    var steamHyst by remember { mutableStateOf("0.5") }
     var steamLow by remember { mutableStateOf("80.0") }
     var steamHigh by remember { mutableStateOf("80.5") }
     var steamEnabled by remember { mutableStateOf(false) }
@@ -101,7 +100,6 @@ private fun ThermostatScreen() {
             chamberOffset = it.chamberOffset.toString()
             steamOffset = it.steamOffset.toString()
             chamberHyst = it.chamberHysteresis.toString()
-            steamHyst = it.steamHysteresis.toString()
             steamLow = it.steamLow.toString()
             steamHigh = it.steamHigh.toString()
             steamEnabled = it.steamEnabled
@@ -202,7 +200,7 @@ private fun ThermostatScreen() {
                     NumberField("Включение, °C",steamLow,{steamLow=it})
                     NumberField("Отключение, °C",steamHigh,{steamHigh=it})
                     NumberField("Коррекция датчика парогенератора, °C",steamOffset,{steamOffset=it})
-                    NumberField("Гистерезис парогенератора, °C",steamHyst,{steamHyst=it})
+                    Text("Гистерезис: " + ((steamHigh.toFloatOrNull() ?: 80.5f) - (steamLow.toFloatOrNull() ?: 80f)) + " °C", color=Muted)
                     Text("Парогенератор работает независимо от выбранной программы термокамеры.", color=Muted, fontSize=12.sp)
                 }
             }
@@ -215,7 +213,6 @@ private fun ThermostatScreen() {
                     "chamberOffset" to (chamberOffset.toFloatOrNull() ?: 0f).toString(),
                     "steamOffset" to (steamOffset.toFloatOrNull() ?: 0f).toString(),
                     "chamberHysteresis" to (chamberHyst.toFloatOrNull() ?: 0.5f).toString(),
-                    "steamHysteresis" to (steamHyst.toFloatOrNull() ?: 0.5f).toString(),
                     "steamLow" to (steamLow.toFloatOrNull() ?: 80f).toString(),
                     "steamHigh" to (steamHigh.toFloatOrNull() ?: 80.5f).toString(),
                     "steamEnabled" to steamEnabled.toString())

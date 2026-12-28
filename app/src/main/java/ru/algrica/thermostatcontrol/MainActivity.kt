@@ -28,6 +28,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -255,7 +256,8 @@ private fun ThermostatScreen() {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Ручная температура ТЭНов", fontSize=20.sp, fontWeight=FontWeight.Bold)
                         NumberField("Заданная температура, °C (0–125)", manualTarget, { manualTarget=it },
-                            modifier=Modifier.fillMaxWidth(0.68f).align(Alignment.CenterHorizontally))
+                            modifier=Modifier.fillMaxWidth(0.68f).align(Alignment.CenterHorizontally),
+                            valueFontSize = 22.sp, labelFontSize = 11.sp, centerValue = true)
                         Button(enabled=!busy && ((manualTarget.toFloatOrNull() ?: -1f) in 0f..125f),
                             modifier=Modifier.fillMaxWidth(),
                             onClick={ runCommand { ThermostatApi.setProgram(ip,"manual", "%.1f".format(java.util.Locale.US, manualTarget.toFloat())) } }) {
@@ -413,9 +415,21 @@ private fun NumberField(
     label:String,
     value:String,
     onChange:(String)->Unit,
-    modifier: Modifier = Modifier.fillMaxWidth()
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    valueFontSize: androidx.compose.ui.unit.TextUnit = 16.sp,
+    labelFontSize: androidx.compose.ui.unit.TextUnit = 14.sp,
+    centerValue: Boolean = false
 ) {
-    OutlinedTextField(value,onChange,label={Text(label)},modifier=modifier,singleLine=true)
+    OutlinedTextField(
+        value, onChange,
+        label = { Text(label, fontSize = labelFontSize) },
+        modifier = modifier,
+        singleLine = true,
+        textStyle = LocalTextStyle.current.copy(
+            fontSize = valueFontSize,
+            textAlign = if (centerValue) TextAlign.Center else TextAlign.Start
+        )
+    )
 }
 
 @Composable

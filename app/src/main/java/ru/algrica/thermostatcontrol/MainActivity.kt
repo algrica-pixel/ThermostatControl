@@ -227,13 +227,13 @@ private fun ThermostatScreen() {
                 Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Программы", fontSize=21.sp, fontWeight=FontWeight.Bold)
-                        ProgramRow("Отепление","45–45.5 °C",selectedProgram=="Отепление",busy) {
+                        ProgramRow("Отепление","45–45.5 °C",selectedProgram=="Отепление",!busy) {
                             runProgramCommand("heating", "Отепление")
                         }
-                        ProgramRow("Обсушка","60–60.5 °C",selectedProgram=="Обсушка",busy) {
+                        ProgramRow("Обсушка","60–60.5 °C",selectedProgram=="Обсушка",!busy) {
                             runProgramCommand("drying", "Обсушка")
                         }
-                        ProgramRow("Копчение / Варка","80–80.5 °C",selectedProgram=="Копчение / Варка",busy) {
+                        ProgramRow("Копчение / Варка","80–80.5 °C",selectedProgram=="Копчение / Варка",!busy) {
                             runProgramCommand("smoking", "Копчение / Варка")
                         }
                     }

@@ -6,6 +6,7 @@ on:
       - fix/program-command-feedback
       - fix/program-buttons-click
       - ui/swap-settings-stop-buttons
+      - feature/home-wifi-control
 
 jobs:
   build:

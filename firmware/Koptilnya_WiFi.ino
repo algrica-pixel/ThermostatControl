@@ -59,6 +59,8 @@ bool chamberOK = false;
 bool steamOK = false;
 bool heaterState = false;
 bool steamState = false;
+bool chamberDemand = false;
+bool steamDemand = false;
 bool masterStop = false;
 unsigned long lastMeasure = 0;
 unsigned long pulsePhaseStarted = 0;
@@ -72,7 +74,7 @@ float programLow() {
     default: return 0.0f;
   }
 }
-float programHigh() { return programLow() + (cfg.program == PROGRAM_OFF ? 0.0f : 0.5f); }
+float programHigh() { return programLow() + (cfg.program == PROGRAM_OFF ? 0.0f : cfg.chamberHysteresis); }
 const char* programName() {
   switch (cfg.program) {
     case PROGRAM_HEATING: return "Отепление";
@@ -151,11 +153,9 @@ void discoverSensors() {
   for (uint8_t i=0; i<sensors.getDeviceCount(); i++) {
     if (!sensors.getAddress(address, i)) continue;
     if (memcmp(address, chamberSensor, 8) == 0) continue;
-    if (DeviceAddress candidate; true) {
-      memcpy(steamSensor, address, 8);
-      steamSensorFound = true;
-      break;
-    }
+    memcpy(steamSensor, address, 8);
+    steamSensorFound = true;
+    break;
   }
 }
 
@@ -192,23 +192,23 @@ void applyControl() {
     } else {
       float low = programLow();
       float high = programHigh();
-      static bool demand = false;
-      if (chamberTemp <= low) demand = true;
-      if (chamberTemp >= high) demand = false;
-      heaterRequest = demand;
+      if (chamberTemp <= low) chamberDemand = true;
+      if (chamberTemp >= high) chamberDemand = false;
+      heaterRequest = chamberDemand;
     }
   } else {
     heaterRequest = false;
+    chamberDemand = false;
   }
 
   // Парогенератор имеет отдельный датчик и собственный гистерезис.
   if (!masterStop && cfg.steamEnabled && steamOK) {
-    static bool steamDemand = false;
     if (steamTemp <= cfg.steamLow) steamDemand = true;
     if (steamTemp >= cfg.steamHigh) steamDemand = false;
     steamRequest = steamDemand;
   } else {
     steamRequest = false;
+    steamDemand = false;
   }
 
   if (!chamberOK || masterStop) heaterRequest = false;
@@ -258,7 +258,7 @@ void handleProgram() {
   else if (p=="drying") { cfg.program=PROGRAM_DRYING; masterStop=false; }
   else if (p=="smoking") { cfg.program=PROGRAM_SMOKING; masterStop=false; }
   else { server.send(400,"application/json","{\"error\":\"unknown program\"}"); return; }
-  pulseWorkPhase=true; pulsePhaseStarted=millis();
+  pulseWorkPhase=true; pulsePhaseStarted=millis(); chamberDemand=false;
   saveSettings();
   applyControl();
   server.send(200,"application/json","{\"accepted\":true}");

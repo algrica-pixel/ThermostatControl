@@ -8,7 +8,3 @@ Kotlin + Jetpack Compose.
 
 ## Сборка
 Загрузите содержимое архива в корень GitHub-репозитория, сохранив структуру папок. GitHub Actions автоматически соберёт APK. Вкладка Actions → успешный запуск → Artifacts → ThermostatControl-debug.
-
-
-
-

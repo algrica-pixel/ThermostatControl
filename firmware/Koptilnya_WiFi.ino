@@ -139,7 +139,7 @@ void loadSettings() {
       cfg.chamberOffset < -5.0f || cfg.chamberOffset > 5.0f ||
       cfg.steamOffset < -5.0f || cfg.steamOffset > 5.0f ||
       cfg.chamberHysteresis < 0.1f || cfg.chamberHysteresis > 5.0f ||
-      cfg.steamHysteresis < 0.1f || cfg.steamHysteresis > 5.0f ||
+      cfg.steamHysteresis < 0.1f || cfg.steamHysteresis > 125.0f ||
       cfg.steamLow < 0.0f || cfg.steamLow > 120.0f ||
       cfg.steamHigh <= cfg.steamLow || cfg.steamHigh > 125.0f ||
       cfg.manualTarget < 0.0f || cfg.manualTarget > 125.0f) {
@@ -314,7 +314,7 @@ void handleSettings() {
   if (!readFloatArg("chamberOffset",next.chamberOffset,-5.0f,5.0f) ||
       !readFloatArg("steamOffset",next.steamOffset,-5.0f,5.0f) ||
       !readFloatArg("chamberHysteresis",next.chamberHysteresis,0.1f,5.0f) ||
-      !readFloatArg("steamHysteresis",next.steamHysteresis,0.1f,5.0f) ||
+      !readFloatArg("steamHysteresis",next.steamHysteresis,0.1f,125.0f) ||
       !readFloatArg("steamLow",next.steamLow,0.0f,120.0f) ||
       !readFloatArg("steamHigh",next.steamHigh,0.1f,125.0f) ||
       !readIntArg("pulseWorkSec",next.pulseWorkSec,5,600) ||
@@ -325,7 +325,7 @@ void handleSettings() {
   }
   if (server.hasArg("pulseEnabled")) next.pulseEnabled=server.arg("pulseEnabled")=="true";
   if (server.hasArg("steamEnabled")) next.steamEnabled=server.arg("steamEnabled")=="true";
-  if (next.steamHigh<=next.steamLow || next.steamHigh-next.steamLow>5.0f) { server.send(400,"application/json","{\"error\":\"steam temperature band must be 0.1..5.0 C\"}"); return; }
+  if (next.steamHigh<=next.steamLow || next.steamHigh-next.steamLow>125.0f) { server.send(400,"application/json","{\"error\":\"steam temperature band must be 0.1..125.0 C\"}"); return; }
   next.steamHysteresis = next.steamHigh - next.steamLow;
   if (next.pulseEnabled != cfg.pulseEnabled ||
       next.pulseWorkSec != cfg.pulseWorkSec ||

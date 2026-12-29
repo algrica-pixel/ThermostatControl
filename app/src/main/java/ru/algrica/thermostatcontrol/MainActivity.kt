@@ -127,6 +127,8 @@ private fun ThermostatScreen() {
     var chamberHyst by remember { mutableStateOf("0.5") }
     var steamLow by remember { mutableStateOf("80.0") }
     var steamHigh by remember { mutableStateOf("80.5") }
+    var steamTarget by remember { mutableStateOf("80.0") }
+    var steamHysteresis by remember { mutableStateOf("0.5") }
     var steamEnabled by remember { mutableStateOf(false) }
     var manualTarget by remember { mutableStateOf("70.0") }
     var showStopConfirm by remember { mutableStateOf(false) }
@@ -230,6 +232,8 @@ private fun ThermostatScreen() {
             chamberHyst = it.chamberHysteresis.toString()
             steamLow = it.steamLow.toString()
             steamHigh = it.steamHigh.toString()
+            steamTarget = it.steamLow.toString()
+            steamHysteresis = it.steamHysteresis.toString()
             steamEnabled = it.steamEnabled
             manualTarget = it.manualTarget.toString()
             settingsLoaded = true
@@ -329,9 +333,6 @@ private fun ThermostatScreen() {
                                 Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
                                     Text("ТЭНЫ", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                                 }
-                                Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
-                                    Text("Парогенератор", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                                }
                             }
                             Column(
                                 Modifier.weight(0.85f),
@@ -367,9 +368,91 @@ private fun ThermostatScreen() {
                                     }
                                 }
                                 OutputStatusBox(status?.heaterOutput == true, busy, "ТЭНЫ")
-                                OutputStatusBox(status?.steamOutput == true, busy, "ПАРОГЕНЕРАТОР")
                             }
                         }
+                    }
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("Парогенератор", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (steamEnabled) "Парогенератор включён" else "Парогенератор выключен", color = White)
+                            Switch(
+                                checked = steamEnabled,
+                                onCheckedChange = { enabled ->
+                                    if (!busy) scope.launch {
+                                        busy = true
+                                        error = ""
+                                        message = "Изменение состояния парогенератора…"
+                                        try {
+                                            ThermostatApi.saveSettings(ip, mapOf("steamEnabled" to enabled.toString()))
+                                            val confirmed = ThermostatApi.getStatus(ip)
+                                            steamEnabled = confirmed.steamEnabled
+                                            status = confirmed
+                                            message = if (confirmed.steamEnabled) "Парогенератор включён" else "Парогенератор выключен"
+                                        } catch (e: Exception) {
+                                            error = e.message ?: "Не удалось изменить состояние парогенератора"
+                                            message = "Ошибка управления парогенератором"
+                                        } finally {
+                                            busy = false
+                                        }
+                                    }
+                                },
+                                enabled = !busy
+                            )
+                        }
+                        NumberField(
+                            "Заданная температура парогенератора, °C",
+                            steamTarget,
+                            { steamTarget = it },
+                            modifier = Modifier.fillMaxWidth(0.72f).align(Alignment.CenterHorizontally),
+                            valueFontSize = 22.sp,
+                            labelFontSize = 11.sp,
+                            centerValue = true
+                        )
+                        Button(
+                            enabled = !busy && (steamTarget.trim().replace(',', '.').toFloatOrNull() ?: -1f) in 0f..120f,
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                val target = steamTarget.trim().replace(',', '.').toFloatOrNull()
+                                val hysteresis = steamHysteresis.trim().replace(',', '.').toFloatOrNull()
+                                if (target == null || hysteresis == null || hysteresis !in 0.1f..5.0f ||
+                                    target !in 0f..120f || target + hysteresis > 125f) {
+                                    error = "Задай температуру от 0 до 120 °C и гистерезис от 0,1 до 5,0 °C."
+                                } else {
+                                    runCommand {
+                                        val low = target
+                                        val high = target + hysteresis
+                                        ThermostatApi.saveSettings(ip, mapOf(
+                                            "steamLow" to low.toString(),
+                                            "steamHigh" to high.toString(),
+                                            "steamHysteresis" to hysteresis.toString()
+                                        ))
+                                        val confirmed = ThermostatApi.getStatus(ip)
+                                        if (kotlin.math.abs(confirmed.steamLow - low) > 0.05 ||
+                                            kotlin.math.abs(confirmed.steamHigh - high) > 0.05) {
+                                            throw IllegalStateException("Контроллер не подтвердил заданную температуру парогенератора.")
+                                        }
+                                        steamTarget = low.toString()
+                                        status = confirmed
+                                    }
+                                }
+                            }
+                        ) { Text("ЗАДАТЬ ТЕМПЕРАТУРУ") }
+                        Text("Датчик: " + when {
+                            status?.steamSensorOk == true -> "исправен"
+                            status?.steamSensorFound == true -> "найден, нет корректного показания"
+                            else -> "не найден"
+                        }, color = if (status?.steamSensorOk == true) Green else Color(0xFFFFD27A))
+                        Text("Текущая температура: " + (status?.steamTemperature?.let { "%.2f °C".format(it) } ?: "-- °C"),
+                            color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Выход: " + if (status?.steamOutput == true) "ВКЛ" else "ВЫКЛ",
+                            color = if (status?.steamOutput == true) Green else Muted)
                     }
                 }
                 Text(message, color=Muted, fontSize=12.sp)
@@ -436,26 +519,6 @@ private fun ThermostatScreen() {
                         Text("Гистерезис ручного режима задаётся в настройках.", color=Muted, fontSize=12.sp)
                     }
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    Button(enabled=!busy, onClick={
-                        runCommand {
-                            ThermostatApi.saveSettings(ip, mapOf("steamEnabled" to "true"))
-                            steamEnabled = true
-                        }
-                    }, modifier=Modifier.weight(1f).height(56.dp),
-                        colors=ButtonDefaults.buttonColors(containerColor=Green), shape=RoundedCornerShape(14.dp)) {
-                        Text("ВКЛЮЧИТЬ\nПАРОГЕНЕРАТОР", fontSize=13.sp, fontWeight=FontWeight.Bold, color=Navy)
-                    }
-                    Button(enabled=!busy, onClick={
-                        runCommand {
-                            ThermostatApi.saveSettings(ip, mapOf("steamEnabled" to "false"))
-                            steamEnabled = false
-                        }
-                    }, modifier=Modifier.weight(1f).height(56.dp),
-                        colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636)), shape=RoundedCornerShape(14.dp)) {
-                        Text("ВЫКЛЮЧИТЬ\nПАРОГЕНЕРАТОР", fontSize=13.sp, fontWeight=FontWeight.Bold)
-                    }
-                }
                 Button(enabled=!busy, onClick={page="settings"}, modifier=Modifier.fillMaxWidth().height(56.dp),
                     colors=ButtonDefaults.buttonColors(containerColor=Blue), shape=RoundedCornerShape(14.dp)) {
                     Text("НАСТРОЙКИ",fontSize=18.sp,fontWeight=FontWeight.Bold)
@@ -494,17 +557,9 @@ private fun ThermostatScreen() {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                             Text("Парогенератор", fontSize=21.sp, fontWeight=FontWeight.Bold)
                         }
-                        Text("Датчик: " + when {
-                            status?.steamSensorOk==true -> "исправен"
-                            status?.steamSensorFound==true -> "найден, нет корректного показания"
-                            else -> "не найден"
-                        }, color=if(status?.steamSensorOk==true) Green else Color(0xFFFFD27A))
-                        Text("Температура: " + (status?.steamTemperature?.let { "%.2f °C".format(it) } ?: "--"), color=White)
-                        Text("Выход: " + if(status?.steamOutput==true) "ВКЛ" else "ВЫКЛ", color=if(status?.steamOutput==true) Green else Muted)
-                        NumberField("Включение, °C",steamLow,{steamLow=it})
-                        NumberField("Отключение, °C",steamHigh,{steamHigh=it})
                         NumberField("Коррекция датчика парогенератора, °C",steamOffset,{steamOffset=it})
-                        Text("Парогенератор работает независимо от программы термокамеры.", color=Muted, fontSize=12.sp)
+                        NumberField("Гистерезис парогенератора, °C",steamHysteresis,{steamHysteresis=it})
+                        Text("Гистерезис задаёт разницу между температурой включения и отключения. Допустимо 0,1–5,0 °C.", color=Muted, fontSize=12.sp)
                     }
                 }
                 Card(Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=Panel)) {
@@ -583,19 +638,17 @@ private fun ThermostatScreen() {
                         error = ""
                         settingsError = ""
                         message = "Нажатие зарегистрировано. Проверка настроек…"
-                        val low = steamLow.trim().replace(',', '.').toFloatOrNull()
-                        val high = steamHigh.trim().replace(',', '.').toFloatOrNull()
+                        val target = steamTarget.trim().replace(',', '.').toFloatOrNull()
+                        val hysteresis = steamHysteresis.trim().replace(',', '.').toFloatOrNull()
                         scope.launch {
                             try {
                                 when {
-                                    low == null || high == null ->
-                                        throw IllegalArgumentException("Укажи корректные температуры включения и отключения парогенератора.")
-                                    low < 0f || low > 120f ->
-                                        throw IllegalArgumentException("Температура включения должна быть от 0 до 120 °C.")
-                                    high <= low ->
-                                        throw IllegalArgumentException("Температура отключения должна быть выше температуры включения.")
-                                    high > 125f || high - low > 125f ->
-                                        throw IllegalArgumentException("Разница температур должна быть от 0,1 до 125 °C; температура отключения — не выше 125 °C.")
+                                    target == null || target !in 0f..120f ->
+                                        throw IllegalArgumentException("Заданная температура парогенератора должна быть от 0 до 120 °C.")
+                                    hysteresis == null || hysteresis !in 0.1f..5.0f ->
+                                        throw IllegalArgumentException("Гистерезис парогенератора должен быть от 0,1 до 5,0 °C.")
+                                    target + hysteresis > 125f ->
+                                        throw IllegalArgumentException("Температура отключения не должна превышать 125 °C.")
                                 }
                                 message = "Сохранение настроек на контроллере…"
                                 val params = mapOf(
@@ -605,15 +658,16 @@ private fun ThermostatScreen() {
                                     "chamberOffset" to (chamberOffset.replace(',', '.').toFloatOrNull() ?: 0f).toString(),
                                     "steamOffset" to (steamOffset.replace(',', '.').toFloatOrNull() ?: 0f).toString(),
                                     "chamberHysteresis" to (chamberHyst.replace(',', '.').toFloatOrNull() ?: 0.5f).toString(),
-                                    "steamLow" to low!!.toString(),
-                                    "steamHigh" to high!!.toString(),
+                                    "steamLow" to target!!.toString(),
+                                    "steamHigh" to (target!! + hysteresis!!).toString(),
+                                    "steamHysteresis" to hysteresis!!.toString(),
                                     "steamEnabled" to steamEnabled.toString()
                                 )
                                 ThermostatApi.saveSettings(ip, params)
                                 val saved = ThermostatApi.getStatus(ip)
-                                if (kotlin.math.abs(saved.steamLow - low!!) > 0.05 ||
-                                    kotlin.math.abs(saved.steamHigh - high!!) > 0.05) {
-                                    throw IllegalStateException("Контроллер не подтвердил сохранение температур парогенератора. Проверь связь и повтори попытку.")
+                                if (kotlin.math.abs(saved.steamLow - target!!) > 0.05 ||
+                                    kotlin.math.abs(saved.steamHigh - (target!! + hysteresis!!)) > 0.05) {
+                                    throw IllegalStateException("Контроллер не подтвердил сохранение настроек парогенератора. Проверь связь и повтори попытку.")
                                 }
                                 status = saved
                                 message = "Настройки сохранены"

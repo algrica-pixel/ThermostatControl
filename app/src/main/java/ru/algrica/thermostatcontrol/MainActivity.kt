@@ -9,7 +9,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
-import android.speech.tts.TextToSpeech
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -35,7 +34,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import java.util.Locale
 
 private val Navy = Color(0xFF061A35)
 private val Panel = Color(0xFF102E55)
@@ -65,45 +63,12 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-
-private object VoiceNotifications {
-    @Volatile private var tts: TextToSpeech? = null
-    @Volatile private var ready = false
-    @Volatile private var pendingText: String? = null
-
-    @Synchronized
-    fun speak(context: Context, text: String) {
-        if (tts == null) {
-            tts = TextToSpeech(context.applicationContext) { result ->
-                synchronized(this) {
-                    if (result == TextToSpeech.SUCCESS) {
-                        ready = true
-                        tts?.language = Locale("ru", "RU")
-                        tts?.setSpeechRate(0.95f)
-                        tts?.setPitch(0.9f)
-                        pendingText?.let {
-                            tts?.speak(it, TextToSpeech.QUEUE_FLUSH, null, "koptilnya_voice")
-                            pendingText = null
-                        }
-                    }
-                }
-            }
-        }
-        if (ready) tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "koptilnya_voice")
-        else pendingText = text
-    }
-}
-
 internal fun sendNotice(context: Context, channel: String, id: Int, title: String, body: String) {
     if (Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
     val preferences = context.getSharedPreferences("notification_sounds", Context.MODE_PRIVATE)
     if (channel == "chamber" && !preferences.getBoolean("notify_chamber_enabled", true)) return
     if (channel == "steam" && !preferences.getBoolean("notify_steam_enabled", true)) return
-    if (preferences.getBoolean("voice_notifications_enabled", true) &&
-        (channel == "chamber" || channel == "steam" || (channel == "faults" && title != "Связь восстановлена"))) {
-        VoiceNotifications.speak(context, "$title. $body")
-    }
     val selected = preferences.getString(channel, null)
     val soundUri = when {
         selected == null -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
@@ -156,7 +121,6 @@ private fun ThermostatScreen() {
     var steamSound by remember { mutableStateOf(preferences.getString("steam", null)) }
     var chamberNotifications by remember { mutableStateOf(preferences.getBoolean("notify_chamber_enabled", true)) }
     var steamNotifications by remember { mutableStateOf(preferences.getBoolean("notify_steam_enabled", true)) }
-    var voiceNotifications by remember { mutableStateOf(preferences.getBoolean("voice_notifications_enabled", true)) }
     var pickingSound by remember { mutableStateOf("chamber") }
     val selectedProgram = status?.program ?: "Нет"
     val scope = rememberCoroutineScope()
@@ -379,17 +343,6 @@ private fun ThermostatScreen() {
                             Switch(checked=steamNotifications, onCheckedChange={
                                 steamNotifications=it
                                 preferences.edit().putBoolean("notify_steam_enabled",it).apply()
-                            })
-                        }
-                        Divider(color=Color(0xFF6E9BCB))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text("Голосовые уведомления", color=White, fontWeight=FontWeight.Bold)
-                                Text("Достижение температуры и аварии", color=Muted, fontSize=12.sp)
-                            }
-                            Switch(checked=voiceNotifications, onCheckedChange={
-                                voiceNotifications=it
-                                preferences.edit().putBoolean("voice_notifications_enabled",it).apply()
                             })
                         }
                     }

@@ -76,14 +76,15 @@ internal fun sendNotice(context: Context, channel: String, id: Int, title: Strin
         selected.isEmpty() -> null
         else -> Uri.parse(selected)
     }
-    val actualChannel = if (Build.VERSION.SDK_INT >= 26 && (channel == "chamber" || channel == "steam" || (channel == "sensor_faults" && selected != null) || (channel == "connection_lost" && selected != null))) {
+    val actualChannel = if (Build.VERSION.SDK_INT >= 26 && (channel == "chamber" || channel == "steam" || ((channel == "chamber_fault" || channel == "steam_fault") && selected != null) || (channel == "connection_lost" && selected != null))) {
         val channelId = channel + "_" + (selected ?: "default").hashCode().toUInt().toString(16)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (manager.getNotificationChannel(channelId) == null) {
             val name = when (channel) {
                 "chamber" -> "Уведомления термокамеры"
                 "steam" -> "Уведомления парогенератора"
-                channel == "sensor_faults" -> "Аварии датчиков"
+                "chamber_fault" -> "Авария датчика термокамеры"
+                "steam_fault" -> "Авария датчика парогенератора"
                 else -> "Потеря связи"
             }
             val notificationChannel = NotificationChannel(channelId, name, NotificationManager.IMPORTANCE_HIGH)
@@ -125,7 +126,8 @@ private fun ThermostatScreen() {
     var settingsLoaded by remember { mutableStateOf(false) }
     var chamberSound by remember { mutableStateOf(preferences.getString("chamber", null)) }
     var steamSound by remember { mutableStateOf(preferences.getString("steam", null)) }
-    var sensorFaultSound by remember { mutableStateOf(preferences.getString("sensor_faults", null)) }
+    var chamberFaultSound by remember { mutableStateOf(preferences.getString("chamber_fault", null)) }
+    var steamFaultSound by remember { mutableStateOf(preferences.getString("steam_fault", null)) }
     var connectionSound by remember { mutableStateOf(preferences.getString("connection_lost", null)) }
     var chamberNotifications by remember { mutableStateOf(preferences.getBoolean("notify_chamber_enabled", true)) }
     var steamNotifications by remember { mutableStateOf(preferences.getBoolean("notify_steam_enabled", true)) }
@@ -146,7 +148,8 @@ private fun ThermostatScreen() {
             when (pickingSound) {
                 "chamber" -> chamberSound = value
                 "steam" -> steamSound = value
-                "sensor_faults" -> sensorFaultSound = value
+                "chamber_fault" -> chamberFaultSound = value
+                "steam_fault" -> steamFaultSound = value
                 "connection_lost" -> connectionSound = value
             }
         }
@@ -164,7 +167,8 @@ private fun ThermostatScreen() {
                 when (pickingSound) {
                     "chamber" -> chamberSound = value
                     "steam" -> steamSound = value
-                    "sensor_faults" -> sensorFaultSound = value
+                    "chamber_fault" -> chamberFaultSound = value
+                    "steam_fault" -> steamFaultSound = value
                     "connection_lost" -> connectionSound = value
                 }
             }
@@ -515,14 +519,22 @@ private fun ThermostatScreen() {
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true))
                         }, context, { chooseAudioFile("steam") })
-                        SoundPickerRow("Аварии датчиков", sensorFaultSound, {
-                            pickingSound="sensor_faults"
+                        SoundPickerRow("Авария датчика термокамеры", chamberFaultSound, {
+                            pickingSound="chamber_fault"
                             soundPicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_NOTIFICATION)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Звук аварий датчиков")
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Звук аварии датчика термокамеры")
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true))
-                        }, context, { chooseAudioFile("sensor_faults") })
+                        }, context, { chooseAudioFile("chamber_fault") })
+                        SoundPickerRow("Авария датчика парогенератора", steamFaultSound, {
+                            pickingSound="steam_fault"
+                            soundPicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_NOTIFICATION)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Звук аварии датчика парогенератора")
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true))
+                        }, context, { chooseAudioFile("steam_fault") })
                         SoundPickerRow("Потеря связи с контроллером", connectionSound, {
                             pickingSound="connection_lost"
                             soundPicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)

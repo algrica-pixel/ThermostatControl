@@ -272,10 +272,6 @@ private fun ThermostatScreen() {
                                 Modifier.weight(1.05f),
                                 verticalArrangement = Arrangement.spacedBy(18.dp)
                             ) {
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text("Выбранная программа:", color = Muted, fontSize = 13.sp)
-                                    Text(selectedProgram, color = White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-                                }
                                 Text("ТЭНЫ", color = Muted, fontSize = 15.sp)
                                 Text("Парогенератор:", color = Muted, fontSize = 15.sp)
                             }

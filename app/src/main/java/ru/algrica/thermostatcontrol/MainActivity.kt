@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(NotificationChannel("monitor", "Контроль коптильни", NotificationManager.IMPORTANCE_LOW))
-            manager.createNotificationChannel(NotificationChannel("faults", "Аварии и связь", NotificationManager.IMPORTANCE_HIGH))
+            manager.createNotificationChannel(NotificationChannel("sensor_faults", "Аварии датчиков", NotificationManager.IMPORTANCE_HIGH))
+            manager.createNotificationChannel(NotificationChannel("connection_lost", "Потеря связи", NotificationManager.IMPORTANCE_HIGH))
         }
     }
 }
@@ -75,14 +76,15 @@ internal fun sendNotice(context: Context, channel: String, id: Int, title: Strin
         selected.isEmpty() -> null
         else -> Uri.parse(selected)
     }
-    val actualChannel = if (Build.VERSION.SDK_INT >= 26 && (channel == "chamber" || channel == "steam" || (channel == "faults" && selected != null))) {
+    val actualChannel = if (Build.VERSION.SDK_INT >= 26 && (channel == "chamber" || channel == "steam" || (channel == "sensor_faults" && selected != null) || (channel == "connection_lost" && selected != null))) {
         val channelId = channel + "_" + (selected ?: "default").hashCode().toUInt().toString(16)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (manager.getNotificationChannel(channelId) == null) {
             val name = when (channel) {
                 "chamber" -> "Уведомления термокамеры"
                 "steam" -> "Уведомления парогенератора"
-                else -> "Аварийные уведомления"
+                channel == "sensor_faults" -> "Аварии датчиков"
+                else -> "Потеря связи"
             }
             val notificationChannel = NotificationChannel(channelId, name, NotificationManager.IMPORTANCE_HIGH)
             notificationChannel.setSound(soundUri, AudioAttributes.Builder()
@@ -123,7 +125,8 @@ private fun ThermostatScreen() {
     var settingsLoaded by remember { mutableStateOf(false) }
     var chamberSound by remember { mutableStateOf(preferences.getString("chamber", null)) }
     var steamSound by remember { mutableStateOf(preferences.getString("steam", null)) }
-    var faultsSound by remember { mutableStateOf(preferences.getString("faults", null)) }
+    var sensorFaultSound by remember { mutableStateOf(preferences.getString("sensor_faults", null)) }
+    var connectionSound by remember { mutableStateOf(preferences.getString("connection_lost", null)) }
     var chamberNotifications by remember { mutableStateOf(preferences.getBoolean("notify_chamber_enabled", true)) }
     var steamNotifications by remember { mutableStateOf(preferences.getBoolean("notify_steam_enabled", true)) }
     var pickingSound by remember { mutableStateOf("chamber") }
@@ -140,7 +143,12 @@ private fun ThermostatScreen() {
             }
             val value = uri?.toString() ?: ""
             preferences.edit().putString(pickingSound, value).apply()
-            if (pickingSound == "chamber") chamberSound = value else steamSound = value
+            when (pickingSound) {
+                "chamber" -> chamberSound = value
+                "steam" -> steamSound = value
+                "sensor_faults" -> sensorFaultSound = value
+                "connection_lost" -> connectionSound = value
+            }
         }
     }
 
@@ -156,7 +164,8 @@ private fun ThermostatScreen() {
                 when (pickingSound) {
                     "chamber" -> chamberSound = value
                     "steam" -> steamSound = value
-                    "faults" -> faultsSound = value
+                    "sensor_faults" -> sensorFaultSound = value
+                    "connection_lost" -> connectionSound = value
                 }
             }
         }
@@ -506,14 +515,22 @@ private fun ThermostatScreen() {
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true))
                         }, context, { chooseAudioFile("steam") })
-                        SoundPickerRow("Аварии датчиков и связь", faultsSound, {
-                            pickingSound="faults"
+                        SoundPickerRow("Аварии датчиков", sensorFaultSound, {
+                            pickingSound="sensor_faults"
                             soundPicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_NOTIFICATION)
-                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Звук аварийных уведомлений")
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Звук аварий датчиков")
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true))
-                        }, context, { chooseAudioFile("faults") })
+                        }, context, { chooseAudioFile("sensor_faults") })
+                        SoundPickerRow("Потеря связи с контроллером", connectionSound, {
+                            pickingSound="connection_lost"
+                            soundPicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_NOTIFICATION)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Звук потери связи")
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true))
+                        }, context, { chooseAudioFile("connection_lost") })
                     }
                 }
                 Card(

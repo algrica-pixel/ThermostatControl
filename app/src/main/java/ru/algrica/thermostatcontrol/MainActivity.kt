@@ -227,17 +227,90 @@ private fun ThermostatScreen() {
                         colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFE32636))) { Text("Да, выключить") }},
                     dismissButton={TextButton(onClick={showStopConfirm=false}) { Text("Отмена") }},
                     containerColor=Panel,titleContentColor=White,textContentColor=Muted)
-                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text("ТЕКУЩАЯ ТЕМПЕРАТУРА", color=Muted, fontSize=12.sp)
-                        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.SpaceBetween) {
-                            Text(status?.temperature?.let { "%.2f °C".format(it) } ?: "-- °C", color=White, fontSize=40.sp, fontWeight=FontWeight.Bold)
-                            Text(if(status?.sensorOk==true) "ДАТЧИК ИСПРАВЕН" else "ОШИБКА ДАТЧИКА",
-                                color=if(status?.sensorOk==true) Green else Color(0xFFFF7777))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF12345D)),
+                    shape = RoundedCornerShape(22.dp)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            "ТЕКУЩАЯ ТЕМПЕРАТУРА В ТЕРМОКАМЕРЕ",
+                            color = Muted,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                status?.temperature?.let { "%.2f °C".format(it) } ?: "-- °C",
+                                color = White,
+                                fontSize = 40.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                            Text(
+                                if (status?.sensorOk == true) "ДАТЧИК ИСПРАВЕН" else "ОШИБКА ДАТЧИКА",
+                                color = if (status?.sensorOk == true) Green else Color(0xFFFF7777),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium,
+                                textAlign = TextAlign.End
+                            )
                         }
-                        Text("Программа: " + selectedProgram + " | " + (status?.targetLow ?: 0.0) + "–" + (status?.targetHigh ?: 0.0) + " °C", color=Muted)
-                        Text("ТЭНы: " + if(status?.heaterOutput==true) "ВКЛ" else "ВЫКЛ", color=if(status?.heaterOutput==true) Green else Muted)
-                        Text("Парогенератор: " + if(status?.steamOutput==true) "ВКЛ" else "ВЫКЛ", color=if(status?.steamOutput==true) Green else Muted)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                Modifier.weight(1.05f),
+                                verticalArrangement = Arrangement.spacedBy(18.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text("Выбранная программа:", color = Muted, fontSize = 13.sp)
+                                    Text(selectedProgram, color = White, fontSize = 16.sp, fontWeight = FontWeight.Medium)
+                                }
+                                Text("ТЭНЫ", color = Muted, fontSize = 15.sp)
+                                Text("Парогенератор:", color = Muted, fontSize = 15.sp)
+                            }
+                            Column(
+                                Modifier.weight(0.95f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val target = manualTarget.toFloatOrNull() ?: 70f
+                                        runCommand {
+                                            ThermostatApi.setProgram(ip, "manual", "%.1f".format(java.util.Locale.US, target))
+                                        }
+                                    },
+                                    enabled = !busy && ((manualTarget.toFloatOrNull() ?: -1f) in 0f..125f),
+                                    modifier = Modifier.fillMaxWidth().height(54.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFFB7D7F7)),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Muted)
+                                ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("Ручной режим", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                        Text(
+                                            "%.1f – %.1f °C".format(
+                                                status?.targetLow ?: (manualTarget.toFloatOrNull() ?: 70f),
+                                                status?.targetHigh ?: ((manualTarget.toFloatOrNull() ?: 70f) + 0.5f)
+                                            ),
+                                            fontSize = 12.sp,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                                OutputStatusBox(status?.heaterOutput == true, busy, "ТЭНЫ")
+                                OutputStatusBox(status?.steamOutput == true, busy, "ПАРОГЕНЕРАТОР")
+                            }
+                        }
                     }
                 }
                 Text(message, color=Muted, fontSize=12.sp)

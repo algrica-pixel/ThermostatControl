@@ -211,13 +211,7 @@ private fun ThermostatScreen() {
     MaterialTheme(colorScheme = darkColorScheme(background=Navy, surface=Panel, primary=Blue, onPrimary=White, onBackground=White, onSurface=White)) {
         Column(Modifier.fillMaxSize().background(Navy).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = Panel,
-                border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFFB7D7F7))
-            ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp),
+            Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp),
                 horizontalAlignment=Alignment.CenterHorizontally) {
                 Text("Автоматика для коптильни", fontSize=23.sp, fontWeight=FontWeight.Bold, color=White)
                 Text("algrica@yandex.ru", fontSize=14.sp, color=White)
@@ -324,20 +318,11 @@ private fun ThermostatScreen() {
                         }
                     }
                 }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    color = Panel,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(message, color=Muted, fontSize=12.sp)
-                        if (error.isNotBlank()) Text(error, color=Color(0xFFFF7777), fontSize=12.sp)
-                    }
-                }
+                Text(message, color=Muted, fontSize=12.sp)
+                if (error.isNotBlank()) Text(error, color=Color(0xFFFF7777), fontSize=12.sp)
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor=Panel),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
                     shape = RoundedCornerShape(16.dp),
                     border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
                 ) {
@@ -359,7 +344,12 @@ private fun ThermostatScreen() {
                         }
                     }
                 }
-                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
+                ) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Программы", fontSize=21.sp, fontWeight=FontWeight.Bold)
                         ProgramRow("Отепление",selectedProgram=="Отепление",!busy) {
@@ -373,7 +363,12 @@ private fun ThermostatScreen() {
                         }
                     }
                 }
-                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
+                ) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Ручная настройка температуры в термокамере", fontSize=20.sp, fontWeight=FontWeight.Bold)
                         NumberField("Заданная температура, °C (0–125)", manualTarget, { manualTarget=it },
@@ -387,13 +382,7 @@ private fun ThermostatScreen() {
                         Text("Гистерезис ручного режима задаётся в настройках.", color=Muted, fontSize=12.sp)
                     }
                 }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = Panel,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
-                ) {
-                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(10.dp)) {
                     Button(enabled=!busy, onClick={
                         runCommand {
                             ThermostatApi.saveSettings(ip, mapOf("steamEnabled" to "true"))
@@ -413,24 +402,21 @@ private fun ThermostatScreen() {
                         Text("ВЫКЛЮЧИТЬ\nПАРОГЕНЕРАТОР", fontSize=13.sp, fontWeight=FontWeight.Bold)
                     }
                 }
-                }
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = Panel,
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
-                ) {
-                Button(enabled=!busy, onClick={page="settings"}, modifier=Modifier.fillMaxWidth().padding(8.dp).height(56.dp),
+                Button(enabled=!busy, onClick={page="settings"}, modifier=Modifier.fillMaxWidth().height(56.dp),
                     colors=ButtonDefaults.buttonColors(containerColor=Blue), shape=RoundedCornerShape(14.dp)) {
                     Text("НАСТРОЙКИ",fontSize=18.sp,fontWeight=FontWeight.Bold)
-                }
                 }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                     Text("Настройки", fontSize=22.sp, fontWeight=FontWeight.Bold)
                     Spacer(Modifier.width(1.dp))
                 }
-                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
+                ) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Настройка импульсного режима нагрева термокамеры и коррекция показаний датчика температуры термокамеры", fontSize=16.sp, fontWeight=FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
@@ -444,7 +430,12 @@ private fun ThermostatScreen() {
                         NumberField("Гистерезис ТЭНов, °C",chamberHyst,{chamberHyst=it})
                     }
                 }
-                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
+                ) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                             Text("Парогенератор", fontSize=21.sp, fontWeight=FontWeight.Bold)
@@ -462,12 +453,7 @@ private fun ThermostatScreen() {
                         Text("Парогенератор работает независимо от программы термокамеры.", color=Muted, fontSize=12.sp)
                     }
                 }
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor=Panel),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
-                ) {
+                Card(Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Звуки уведомлений",fontSize=20.sp,fontWeight=FontWeight.Bold)
                         SoundPickerRow("Тэны", chamberSound, {
@@ -488,7 +474,12 @@ private fun ThermostatScreen() {
                         }, context)
                     }
                 }
-                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
+                ) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Wi-Fi контроллера",fontSize=20.sp,fontWeight=FontWeight.Bold)
                         OutlinedTextField(wifiSsid,{wifiSsid=it},label={Text("Имя домашней сети")},modifier=Modifier.fillMaxWidth(),singleLine=true)

@@ -36,15 +36,13 @@ class MonitorService : Service() {
             while (isActive) {
                 try {
                     val s = ThermostatApi.getStatus(controllerIp)
-                    if (wasConnected == false) sendNotice(this@MonitorService, "faults", 31,
-                        "Связь восстановлена", "Контроллер снова доступен")
                     wasConnected = true
                     if (!s.sensorOk && !chamberFault) {
-                        sendNotice(this@MonitorService, "faults", 32, "Ошибка датчика термокамеры", "ТЭНы отключены контроллером")
+                        sendNotice(this@MonitorService, "sensor_faults", 32, "Ошибка датчика термокамеры", "ТЭНы отключены контроллером")
                         chamberFault = true
                     } else if (s.sensorOk) chamberFault = false
                     if (s.steamEnabled && !s.steamSensorOk && !steamFault) {
-                        sendNotice(this@MonitorService, "faults", 33, "Ошибка датчика парогенератора", "Парогенератор отключён")
+                        sendNotice(this@MonitorService, "sensor_faults", 33, "Ошибка датчика парогенератора", "Парогенератор отключён")
                         steamFault = true
                     } else if (s.steamSensorOk) steamFault = false
                     val chamberNow = s.temperature != null && s.targetHigh > 0 &&
@@ -57,7 +55,7 @@ class MonitorService : Service() {
                         "Температура парогенератора достигнута", s.steamTemperature.toString() + " °C")
                     steamReached = steamNow
                 } catch (_: Exception) {
-                    if (wasConnected != false) sendNotice(this@MonitorService, "faults", 34,
+                    if (wasConnected != false) sendNotice(this@MonitorService, "connection_lost", 34,
                         "Потеряна связь с контроллером", "Проверь Wi-Fi и питание ESP8266")
                     wasConnected = false
                 }

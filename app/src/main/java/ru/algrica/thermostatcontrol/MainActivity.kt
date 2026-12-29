@@ -142,6 +142,9 @@ private fun ThermostatScreen() {
     var steamNotifications by remember { mutableStateOf(preferences.getBoolean("notify_steam_enabled", true)) }
     var pickingSound by remember { mutableStateOf("chamber") }
     val selectedProgram = status?.program ?: "Нет"
+    // Аварийный фон включается при потере связи или ошибке любого датчика.
+    val alarmActive = error.isNotBlank() || status?.sensorOk == false || status?.steamSensorOk == false
+    val screenBackground = if (alarmActive) Color(0xFFFFDADA) else Navy
     val scope = rememberCoroutineScope()
 
     val soundPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -263,8 +266,8 @@ private fun ThermostatScreen() {
         }
     }
 
-    MaterialTheme(colorScheme = darkColorScheme(background=Navy, surface=Panel, primary=Blue, onPrimary=White, onBackground=White, onSurface=White)) {
-        Column(Modifier.fillMaxSize().background(Navy).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(12.dp),
+    MaterialTheme(colorScheme = darkColorScheme(background=screenBackground, surface=Panel, primary=Blue, onPrimary=White, onBackground=White, onSurface=White)) {
+        Column(Modifier.fillMaxSize().background(screenBackground).navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp),
                 horizontalAlignment=Alignment.CenterHorizontally) {

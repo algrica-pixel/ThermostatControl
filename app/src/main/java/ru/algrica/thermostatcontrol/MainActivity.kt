@@ -529,6 +529,35 @@ private fun NumberField(
 }
 
 @Composable
+private fun OutputStatusBox(enabled: Boolean, busy: Boolean, label: String) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .background(Color.Transparent, RoundedCornerShape(12.dp))
+            .then(Modifier)
+            .padding(0.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            shape = RoundedCornerShape(12.dp),
+            color = Color.Transparent,
+            border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFFB7D7F7))
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    if (enabled) "ВКЛ" else "ВЫКЛ",
+                    color = if (enabled) Green else Muted,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun ProgramRow(name:String,selected:Boolean,enabled:Boolean,onClick:()->Unit) {
     Button(
         onClick = onClick,

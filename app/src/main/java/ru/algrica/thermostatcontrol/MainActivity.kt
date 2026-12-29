@@ -617,7 +617,9 @@ private fun ThermostatScreen() {
                                 message = "Настройки сохранены"
                                 page = "main"
                             } catch (e: Exception) {
-                                error = e.message ?: "Не удалось сохранить настройки"
+                                val detail = e.message?.takeIf { it.isNotBlank() }
+                                    ?: "${e.javaClass.simpleName}: ${e.toString()}"
+                                error = "Причина: $detail"
                                 message = "Ошибка сохранения настроек"
                             } finally {
                                 savingSettings = false

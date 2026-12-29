@@ -268,7 +268,7 @@ private fun ThermostatScreen() {
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp),
                 horizontalAlignment=Alignment.CenterHorizontally) {
-                Text("Автоматика для коптильни", fontSize=23.sp, fontWeight=FontWeight.Bold, color=White)
+                Text("KOPTILKA", fontSize=23.sp, fontWeight=FontWeight.Bold, color=White)
                 Text("algrica@yandex.ru", fontSize=14.sp, color=White)
             }
             if (page == "main") {
@@ -372,6 +372,70 @@ private fun ThermostatScreen() {
                         }
                     }
                 }
+                Text(message, color=Muted, fontSize=12.sp)
+                if (error.isNotBlank()) Text(error, color=Color(0xFFFF7777), fontSize=12.sp)
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Уведомления", fontSize=20.sp, fontWeight=FontWeight.Bold)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                            Text("Достигнута заданная температура в термокамере", modifier=Modifier.weight(1f), color=White)
+                            Switch(checked=chamberNotifications, onCheckedChange={
+                                chamberNotifications=it
+                                preferences.edit().putBoolean("notify_chamber_enabled",it).apply()
+                            })
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
+                            Text("Достигнута заданная температура в парогенераторе", modifier=Modifier.weight(1f), color=White)
+                            Switch(checked=steamNotifications, onCheckedChange={
+                                steamNotifications=it
+                                preferences.edit().putBoolean("notify_steam_enabled",it).apply()
+                            })
+                        }
+                    }
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Программы", fontSize=21.sp, fontWeight=FontWeight.Bold)
+                        ProgramRow("Отепление",selectedProgram=="Отепление",!busy) {
+                            runProgramCommand("heating", "Отепление")
+                        }
+                        ProgramRow("Обсушка",selectedProgram=="Обсушка",!busy) {
+                            runProgramCommand("drying", "Обсушка")
+                        }
+                        ProgramRow("Копчение / Варка",selectedProgram=="Копчение / Варка",!busy) {
+                            runProgramCommand("smoking", "Копчение / Варка")
+                        }
+                    }
+                }
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    shape = RoundedCornerShape(16.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
+                ) {
+                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                        Text("Ручная настройка температуры в термокамере", fontSize=20.sp, fontWeight=FontWeight.Bold)
+                        NumberField("Заданная температура, °C (0–125)", manualTarget, { manualTarget=it },
+                            modifier=Modifier.fillMaxWidth(0.68f).align(Alignment.CenterHorizontally),
+                            valueFontSize = 22.sp, labelFontSize = 11.sp, centerValue = true)
+                        Button(enabled=!busy && ((manualTarget.toFloatOrNull() ?: -1f) in 0f..125f),
+                            modifier=Modifier.fillMaxWidth(),
+                            onClick={ runCommand { ThermostatApi.setProgram(ip,"manual", "%.1f".format(java.util.Locale.US, manualTarget.toFloat())) } }) {
+                            Text(if (selectedProgram == "Ручной режим") "ПРИМЕНИТЬ ТЕМПЕРАТУРУ" else "ЗАПУСТИТЬ РУЧНОЙ РЕЖИМ")
+                        }
+                        Text("Гистерезис ручного режима задаётся в настройках.", color=Muted, fontSize=12.sp)
+                    }
+                }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = Panel),
@@ -453,70 +517,6 @@ private fun ThermostatScreen() {
                             color = White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Text("Выход: " + if (status?.steamOutput == true) "ВКЛ" else "ВЫКЛ",
                             color = if (status?.steamOutput == true) Green else Muted)
-                    }
-                }
-                Text(message, color=Muted, fontSize=12.sp)
-                if (error.isNotBlank()) Text(error, color=Color(0xFFFF7777), fontSize=12.sp)
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Panel),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text("Уведомления", fontSize=20.sp, fontWeight=FontWeight.Bold)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                            Text("Достигнута заданная температура в термокамере", modifier=Modifier.weight(1f), color=White)
-                            Switch(checked=chamberNotifications, onCheckedChange={
-                                chamberNotifications=it
-                                preferences.edit().putBoolean("notify_chamber_enabled",it).apply()
-                            })
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                            Text("Достигнута заданная температура в парогенераторе", modifier=Modifier.weight(1f), color=White)
-                            Switch(checked=steamNotifications, onCheckedChange={
-                                steamNotifications=it
-                                preferences.edit().putBoolean("notify_steam_enabled",it).apply()
-                            })
-                        }
-                    }
-                }
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Panel),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text("Программы", fontSize=21.sp, fontWeight=FontWeight.Bold)
-                        ProgramRow("Отепление",selectedProgram=="Отепление",!busy) {
-                            runProgramCommand("heating", "Отепление")
-                        }
-                        ProgramRow("Обсушка",selectedProgram=="Обсушка",!busy) {
-                            runProgramCommand("drying", "Обсушка")
-                        }
-                        ProgramRow("Копчение / Варка",selectedProgram=="Копчение / Варка",!busy) {
-                            runProgramCommand("smoking", "Копчение / Варка")
-                        }
-                    }
-                }
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Panel),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
-                ) {
-                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text("Ручная настройка температуры в термокамере", fontSize=20.sp, fontWeight=FontWeight.Bold)
-                        NumberField("Заданная температура, °C (0–125)", manualTarget, { manualTarget=it },
-                            modifier=Modifier.fillMaxWidth(0.68f).align(Alignment.CenterHorizontally),
-                            valueFontSize = 22.sp, labelFontSize = 11.sp, centerValue = true)
-                        Button(enabled=!busy && ((manualTarget.toFloatOrNull() ?: -1f) in 0f..125f),
-                            modifier=Modifier.fillMaxWidth(),
-                            onClick={ runCommand { ThermostatApi.setProgram(ip,"manual", "%.1f".format(java.util.Locale.US, manualTarget.toFloat())) } }) {
-                            Text(if (selectedProgram == "Ручной режим") "ПРИМЕНИТЬ ТЕМПЕРАТУРУ" else "ЗАПУСТИТЬ РУЧНОЙ РЕЖИМ")
-                        }
-                        Text("Гистерезис ручного режима задаётся в настройках.", color=Muted, fontSize=12.sp)
                     }
                 }
                 Button(enabled=!busy, onClick={page="settings"}, modifier=Modifier.fillMaxWidth().height(56.dp),

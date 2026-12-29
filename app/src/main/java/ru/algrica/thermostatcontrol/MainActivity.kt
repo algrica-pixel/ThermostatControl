@@ -115,6 +115,7 @@ private fun ThermostatScreen() {
     var wifiPassword by remember { mutableStateOf("") }
     var status by remember { mutableStateOf<ThermostatStatus?>(null) }
     var error by remember { mutableStateOf("") }
+    var settingsError by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("Ожидание подключения к контроллеру") }
     var busy by remember { mutableStateOf(false) }
     var savingSettings by remember { mutableStateOf(false) }
@@ -580,6 +581,7 @@ private fun ThermostatScreen() {
                         keyboardController?.hide()
                         savingSettings = true
                         error = ""
+                        settingsError = ""
                         message = "Нажатие зарегистрировано. Проверка настроек…"
                         val low = steamLow.trim().replace(',', '.').toFloatOrNull()
                         val high = steamHigh.trim().replace(',', '.').toFloatOrNull()
@@ -619,7 +621,7 @@ private fun ThermostatScreen() {
                             } catch (e: Exception) {
                                 val detail = e.message?.takeIf { it.isNotBlank() }
                                     ?: "${e.javaClass.simpleName}: ${e.toString()}"
-                                error = "Причина: $detail"
+                                settingsError = "Причина ошибки: $detail"
                                 message = "Ошибка сохранения настроек"
                             } finally {
                                 savingSettings = false
@@ -630,7 +632,7 @@ private fun ThermostatScreen() {
                     Text(if (savingSettings) "СОХРАНЕНИЕ…" else "СОХРАНИТЬ НАСТРОЙКИ")
                 }
                 Text(message,color=Muted,fontSize=12.sp)
-                if(error.isNotBlank()) Text(error,color=Color(0xFFFF7777),fontSize=12.sp)
+                if(settingsError.isNotBlank()) Text(settingsError,color=Color(0xFFFF7777),fontSize=14.sp,fontWeight=FontWeight.Bold)
             }
         }
     }

@@ -75,11 +75,15 @@ internal fun sendNotice(context: Context, channel: String, id: Int, title: Strin
         selected.isEmpty() -> null
         else -> Uri.parse(selected)
     }
-    val actualChannel = if (Build.VERSION.SDK_INT >= 26 && (channel == "chamber" || channel == "steam")) {
+    val actualChannel = if (Build.VERSION.SDK_INT >= 26 && (channel == "chamber" || channel == "steam" || channel == "faults") && selected != null) {
         val channelId = channel + "_" + (selected ?: "default").hashCode().toUInt().toString(16)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (manager.getNotificationChannel(channelId) == null) {
-            val name = if (channel == "chamber") "Уведомления ТЭНов" else "Уведомления парогенератора"
+            val name = when (channel) {
+                "chamber" -> "Уведомления термокамеры"
+                "steam" -> "Уведомления парогенератора"
+                else -> "Аварийные уведомления"
+            }
             val notificationChannel = NotificationChannel(channelId, name, NotificationManager.IMPORTANCE_HIGH)
             notificationChannel.setSound(soundUri, AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
@@ -119,6 +123,7 @@ private fun ThermostatScreen() {
     var settingsLoaded by remember { mutableStateOf(false) }
     var chamberSound by remember { mutableStateOf(preferences.getString("chamber", null)) }
     var steamSound by remember { mutableStateOf(preferences.getString("steam", null)) }
+    var faultsSound by remember { mutableStateOf(preferences.getString("faults", null)) }
     var chamberNotifications by remember { mutableStateOf(preferences.getBoolean("notify_chamber_enabled", true)) }
     var steamNotifications by remember { mutableStateOf(preferences.getBoolean("notify_steam_enabled", true)) }
     var pickingSound by remember { mutableStateOf("chamber") }
@@ -137,6 +142,32 @@ private fun ThermostatScreen() {
             preferences.edit().putString(pickingSound, value).apply()
             if (pickingSound == "chamber") chamberSound = value else steamSound = value
         }
+    }
+
+    val audioFilePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            val uri = result.data?.data
+            if (uri != null) {
+                try {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                } catch (_: SecurityException) { }
+                val value = uri.toString()
+                preferences.edit().putString(pickingSound, value).apply()
+                when (pickingSound) {
+                    "chamber" -> chamberSound = value
+                    "steam" -> steamSound = value
+                    "faults" -> faultsSound = value
+                }
+            }
+        }
+    }
+    fun chooseAudioFile(key: String) {
+        pickingSound = key
+        audioFilePicker.launch(Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "audio/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        })
     }
 
     fun runCommand(action: suspend () -> Unit) {
@@ -466,7 +497,7 @@ private fun ThermostatScreen() {
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Звук уведомления ТЭНов")
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true))
-                        }, context)
+                        }, context, { chooseAudioFile("chamber") })
                         SoundPickerRow("Парогенератор", steamSound, {
                             pickingSound="steam"
                             soundPicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
@@ -474,7 +505,15 @@ private fun ThermostatScreen() {
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Звук уведомления парогенератора")
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
                                 .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true))
-                        }, context)
+                        }, context, { chooseAudioFile("steam") })
+                        SoundPickerRow("Аварии датчиков и связь", faultsSound, {
+                            pickingSound="faults"
+                            soundPicker.launch(Intent(RingtoneManager.ACTION_RINGTONE_PICKER)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_NOTIFICATION)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_TITLE,"Звук аварийных уведомлений")
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT,true)
+                                .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,true))
+                        }, context, { chooseAudioFile("faults") })
                     }
                 }
                 Card(
@@ -521,26 +560,27 @@ private fun ThermostatScreen() {
 }
 
 @Composable
-private fun SoundPickerRow(label: String, selected: String?, onChoose: () -> Unit, context: Context) {
+private fun SoundPickerRow(label: String, selected: String?, onChooseSystem: () -> Unit, context: Context, onChooseFile: () -> Unit) {
     val title = when {
         selected == null -> "Системный звук по умолчанию"
         selected.isEmpty() -> "Без звука"
-        else -> RingtoneManager.getRingtone(context, Uri.parse(selected))?.getTitle(context) ?: "Выбранный звук"
+        else -> RingtoneManager.getRingtone(context, Uri.parse(selected))?.getTitle(context) ?: "Выбранный аудиофайл"
     }
     Column(verticalArrangement=Arrangement.spacedBy(4.dp)) {
         Text(label, color=White)
         Text(title, color=Muted, fontSize=13.sp)
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            Button(onClick=onChoose) { Text("ВЫБРАТЬ ЗВУК") }
-            OutlinedButton(onClick={
-                val uri = when {
-                    selected == null -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                    selected.isEmpty() -> null
-                    else -> Uri.parse(selected)
-                }
-                if (uri != null) RingtoneManager.getRingtone(context,uri)?.play()
-            }) { Text("ПРОСЛУШАТЬ") }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            Button(onClick=onChooseSystem, modifier=Modifier.weight(1f)) { Text("СИСТЕМНЫЙ") }
+            Button(onClick=onChooseFile, modifier=Modifier.weight(1f)) { Text("МОЙ ФАЙЛ") }
         }
+        OutlinedButton(onClick={
+            val uri = when {
+                selected == null -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                selected.isEmpty() -> null
+                else -> Uri.parse(selected)
+            }
+            if (uri != null) RingtoneManager.getRingtone(context,uri)?.play()
+        }, modifier=Modifier.fillMaxWidth()) { Text("ПРОСЛУШАТЬ") }
     }
 }
 

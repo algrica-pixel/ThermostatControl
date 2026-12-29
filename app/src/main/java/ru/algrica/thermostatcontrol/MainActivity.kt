@@ -269,14 +269,21 @@ private fun ThermostatScreen() {
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(
-                                Modifier.weight(1.05f),
-                                verticalArrangement = Arrangement.spacedBy(18.dp)
+                                Modifier.weight(1.15f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Text("ТЭНЫ", color = Muted, fontSize = 15.sp)
-                                Text("Парогенератор:", color = Muted, fontSize = 15.sp)
+                                Box(Modifier.fillMaxWidth().height(54.dp), contentAlignment = Alignment.CenterStart) {
+                                    Text("Выбранная программа", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                                Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
+                                    Text("ТЭНЫ", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
+                                Box(Modifier.fillMaxWidth().height(48.dp), contentAlignment = Alignment.CenterStart) {
+                                    Text("Парогенератор", color = White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                }
                             }
                             Column(
-                                Modifier.weight(0.95f),
+                                Modifier.weight(0.85f),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Surface(

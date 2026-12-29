@@ -438,12 +438,12 @@ private fun ThermostatScreen() {
                 }
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Panel),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF16445A)),
                     shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF6E9BCB))
+                    border = androidx.compose.foundation.BorderStroke(1.5.dp, Color(0xFF55B9B0))
                 ) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("Парогенератор", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                        Text("Парогенератор", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB9F0E8))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                             Text(if (steamEnabled) "Парогенератор включён" else "Парогенератор выключен", color = White)
                             Switch(
@@ -485,9 +485,9 @@ private fun ThermostatScreen() {
                             onClick = {
                                 val target = steamTarget.trim().replace(',', '.').toFloatOrNull()
                                 val hysteresis = steamHysteresis.trim().replace(',', '.').toFloatOrNull()
-                                if (target == null || hysteresis == null || hysteresis !in 0.1f..5.0f ||
+                                if (target == null || hysteresis == null || hysteresis !in 0.1f..125.0f ||
                                     target !in 0f..120f || target + hysteresis > 125f) {
-                                    error = "Задай температуру от 0 до 120 °C и гистерезис от 0,1 до 5,0 °C."
+                                    error = "Задай температуру от 0 до 120 °C и гистерезис от 0,1 до 125 °C. Температура отключения не должна превышать 125 °C."
                                 } else {
                                     runCommand {
                                         val low = target
@@ -559,7 +559,7 @@ private fun ThermostatScreen() {
                         }
                         NumberField("Коррекция датчика парогенератора, °C",steamOffset,{steamOffset=it})
                         NumberField("Гистерезис парогенератора, °C",steamHysteresis,{steamHysteresis=it})
-                        Text("Гистерезис задаёт разницу между температурой включения и отключения. Допустимо 0,1–5,0 °C.", color=Muted, fontSize=12.sp)
+                        Text("Гистерезис задаёт разницу между температурой включения и отключения. Допустимо 0,1–125 °C. Температура отключения не должна превышать 125 °C.", color=Muted, fontSize=12.sp)
                     }
                 }
                 Card(Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=Panel)) {
@@ -645,8 +645,8 @@ private fun ThermostatScreen() {
                                 when {
                                     target == null || target !in 0f..120f ->
                                         throw IllegalArgumentException("Заданная температура парогенератора должна быть от 0 до 120 °C.")
-                                    hysteresis == null || hysteresis !in 0.1f..5.0f ->
-                                        throw IllegalArgumentException("Гистерезис парогенератора должен быть от 0,1 до 5,0 °C.")
+                                    hysteresis == null || hysteresis !in 0.1f..125.0f ->
+                                        throw IllegalArgumentException("Гистерезис парогенератора должен быть от 0,1 до 125 °C.")
                                     target + hysteresis > 125f ->
                                         throw IllegalArgumentException("Температура отключения не должна превышать 125 °C.")
                                 }

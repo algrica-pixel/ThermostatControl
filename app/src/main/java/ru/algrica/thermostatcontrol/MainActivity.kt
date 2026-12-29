@@ -268,7 +268,7 @@ private fun ThermostatScreen() {
             verticalArrangement=Arrangement.spacedBy(12.dp)) {
             Column(Modifier.fillMaxWidth().background(Panel, RoundedCornerShape(18.dp)).padding(16.dp),
                 horizontalAlignment=Alignment.CenterHorizontally) {
-                Text("KOPTILKA", fontSize=23.sp, fontWeight=FontWeight.Bold, color=White)
+                Text("Автоматика для коптильни", fontSize=23.sp, fontWeight=FontWeight.Bold, color=White)
                 Text("algrica@yandex.ru", fontSize=14.sp, color=White)
             }
             if (page == "main") {

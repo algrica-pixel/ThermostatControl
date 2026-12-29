@@ -246,14 +246,14 @@ private fun ThermostatScreen() {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Уведомления", fontSize=20.sp, fontWeight=FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                            Text("Достижение температуры ТЭНов", modifier=Modifier.weight(1f), color=White)
+                            Text("Достигнута заданная температура в термокамере", modifier=Modifier.weight(1f), color=White)
                             Switch(checked=chamberNotifications, onCheckedChange={
                                 chamberNotifications=it
                                 preferences.edit().putBoolean("notify_chamber_enabled",it).apply()
                             })
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
-                            Text("Достижение температуры парогенератора", modifier=Modifier.weight(1f), color=White)
+                            Text("Достигнута заданная температура в парогенераторе", modifier=Modifier.weight(1f), color=White)
                             Switch(checked=steamNotifications, onCheckedChange={
                                 steamNotifications=it
                                 preferences.edit().putBoolean("notify_steam_enabled",it).apply()
@@ -277,14 +277,14 @@ private fun ThermostatScreen() {
                 }
                 Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text("Ручная температура ТЭНов", fontSize=20.sp, fontWeight=FontWeight.Bold)
+                        Text("Ручная настройка температуры в термокамере", fontSize=20.sp, fontWeight=FontWeight.Bold)
                         NumberField("Заданная температура, °C (0–125)", manualTarget, { manualTarget=it },
                             modifier=Modifier.fillMaxWidth(0.68f).align(Alignment.CenterHorizontally),
                             valueFontSize = 22.sp, labelFontSize = 11.sp, centerValue = true)
                         Button(enabled=!busy && ((manualTarget.toFloatOrNull() ?: -1f) in 0f..125f),
                             modifier=Modifier.fillMaxWidth(),
                             onClick={ runCommand { ThermostatApi.setProgram(ip,"manual", "%.1f".format(java.util.Locale.US, manualTarget.toFloat())) } }) {
-                            Text(if (selectedProgram == "Ручная настройка") "ПРИМЕНИТЬ ТЕМПЕРАТУРУ" else "ЗАПУСТИТЬ РУЧНОЙ РЕЖИМ")
+                            Text(if (selectedProgram == "Ручной режим") "ПРИМЕНИТЬ ТЕМПЕРАТУРУ" else "ЗАПУСТИТЬ РУЧНОЙ РЕЖИМ")
                         }
                         Text("Гистерезис ручного режима задаётся в настройках.", color=Muted, fontSize=12.sp)
                     }
@@ -320,7 +320,7 @@ private fun ThermostatScreen() {
                 }
                 Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
                     Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                        Text("Тэны", fontSize=21.sp, fontWeight=FontWeight.Bold)
+                        Text("Настройка импульсного режима нагрева термокамеры и коррекция показаний датчика температуры термокамеры", fontSize=16.sp, fontWeight=FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.SpaceBetween, verticalAlignment=Alignment.CenterVertically) {
                             Text("Импульсный режим"); Switch(pulse,{pulse=it})
                         }
@@ -350,8 +350,8 @@ private fun ThermostatScreen() {
                         Text("Парогенератор работает независимо от программы термокамеры.", color=Muted, fontSize=12.sp)
                     }
                 }
-                Card(colors=CardDefaults.cardColors(containerColor=Panel)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Card(Modifier.fillMaxWidth(), colors=CardDefaults.cardColors(containerColor=Panel)) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                         Text("Звуки уведомлений",fontSize=20.sp,fontWeight=FontWeight.Bold)
                         SoundPickerRow("Тэны", chamberSound, {
                             pickingSound="chamber"

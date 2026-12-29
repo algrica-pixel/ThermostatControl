@@ -594,8 +594,8 @@ private fun ThermostatScreen() {
                                         throw IllegalArgumentException("Температура включения должна быть от 0 до 120 °C.")
                                     high <= low ->
                                         throw IllegalArgumentException("Температура отключения должна быть выше температуры включения.")
-                                    high > 125f || high - low > 5f ->
-                                        throw IllegalArgumentException("Разница температур должна быть от 0,1 до 5,0 °C; температура отключения — не выше 125 °C.")
+                                    high > 125f || high - low > 125f ->
+                                        throw IllegalArgumentException("Разница температур должна быть от 0,1 до 125 °C; температура отключения — не выше 125 °C.")
                                 }
                                 message = "Сохранение настроек на контроллере…"
                                 val params = mapOf(

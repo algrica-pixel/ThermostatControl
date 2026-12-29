@@ -282,26 +282,30 @@ private fun ThermostatScreen() {
                                 Modifier.weight(0.95f),
                                 verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        val target = manualTarget.toFloatOrNull() ?: 70f
-                                        runCommand {
-                                            ThermostatApi.setProgram(ip, "manual", "%.1f".format(java.util.Locale.US, target))
-                                        }
-                                    },
-                                    enabled = !busy && ((manualTarget.toFloatOrNull() ?: -1f) in 0f..125f),
+                                Surface(
                                     modifier = Modifier.fillMaxWidth().height(54.dp),
                                     shape = RoundedCornerShape(12.dp),
-                                    border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFFB7D7F7)),
-                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Muted)
+                                    color = Color.Transparent,
+                                    border = androidx.compose.foundation.BorderStroke(2.dp, Color(0xFFB7D7F7))
                                 ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text("Ручной режим", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                                    Column(
+                                        Modifier.fillMaxSize().padding(horizontal = 4.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            selectedProgram,
+                                            color = Muted,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1
+                                        )
                                         Text(
                                             "%.1f – %.1f °C".format(
-                                                status?.targetLow ?: (manualTarget.toFloatOrNull() ?: 70f),
-                                                status?.targetHigh ?: ((manualTarget.toFloatOrNull() ?: 70f) + 0.5f)
+                                                status?.targetLow ?: 0.0,
+                                                status?.targetHigh ?: 0.0
                                             ),
+                                            color = Muted,
                                             fontSize = 12.sp,
                                             maxLines = 1
                                         )

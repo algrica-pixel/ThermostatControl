@@ -58,7 +58,8 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 26) {
             val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             manager.createNotificationChannel(NotificationChannel("monitor", "Контроль коптильни", NotificationManager.IMPORTANCE_LOW))
-            manager.createNotificationChannel(NotificationChannel("sensor_faults", "Аварии датчиков", NotificationManager.IMPORTANCE_HIGH))
+            manager.createNotificationChannel(NotificationChannel("chamber_fault", "Авария датчика термокамеры", NotificationManager.IMPORTANCE_HIGH))
+            manager.createNotificationChannel(NotificationChannel("steam_fault", "Авария датчика парогенератора", NotificationManager.IMPORTANCE_HIGH))
             manager.createNotificationChannel(NotificationChannel("connection_lost", "Потеря связи", NotificationManager.IMPORTANCE_HIGH))
         }
     }

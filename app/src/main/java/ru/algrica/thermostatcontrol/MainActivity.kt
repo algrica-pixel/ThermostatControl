@@ -567,19 +567,36 @@ private fun ThermostatScreen() {
                     }
                 }
                 Button(enabled=!busy, modifier=Modifier.fillMaxWidth(), onClick={
-                    val params = mapOf(
-                        "pulseEnabled" to pulse.toString(),
-                        "pulseWorkSec" to (pulseWork.toIntOrNull() ?: 30).toString(),
-                        "pulseRestSec" to (pulseRest.toIntOrNull() ?: 60).toString(),
-                        "chamberOffset" to (chamberOffset.toFloatOrNull() ?: 0f).toString(),
-                        "steamOffset" to (steamOffset.toFloatOrNull() ?: 0f).toString(),
-                        "chamberHysteresis" to (chamberHyst.toFloatOrNull() ?: 0.5f).toString(),
-                        "steamLow" to (steamLow.toFloatOrNull() ?: 80f).toString(),
-                        "steamHigh" to (steamHigh.toFloatOrNull() ?: 80.5f).toString(),
-                        "steamEnabled" to steamEnabled.toString())
-                    runCommand {
-                        ThermostatApi.saveSettings(ip,params)
-                        page = "main"
+                    val low = steamLow.trim().replace(',', '.').toFloatOrNull()
+                    val high = steamHigh.trim().replace(',', '.').toFloatOrNull()
+                    when {
+                        low == null || high == null -> error = "Укажи корректные температуры включения и отключения парогенератора."
+                        low < 0f || low > 120f -> error = "Температура включения должна быть от 0 до 120 °C."
+                        high <= low -> error = "Температура отключения должна быть выше температуры включения."
+                        high > 125f || high - low > 5f -> error = "Разница температур должна быть от 0,1 до 5,0 °C; температура отключения — не выше 125 °C."
+                        else -> {
+                            error = ""
+                            val params = mapOf(
+                                "pulseEnabled" to pulse.toString(),
+                                "pulseWorkSec" to (pulseWork.toIntOrNull() ?: 30).toString(),
+                                "pulseRestSec" to (pulseRest.toIntOrNull() ?: 60).toString(),
+                                "chamberOffset" to (chamberOffset.replace(',', '.').toFloatOrNull() ?: 0f).toString(),
+                                "steamOffset" to (steamOffset.replace(',', '.').toFloatOrNull() ?: 0f).toString(),
+                                "chamberHysteresis" to (chamberHyst.replace(',', '.').toFloatOrNull() ?: 0.5f).toString(),
+                                "steamLow" to low.toString(),
+                                "steamHigh" to high.toString(),
+                                "steamEnabled" to steamEnabled.toString())
+                            runCommand {
+                                ThermostatApi.saveSettings(ip,params)
+                                val saved = ThermostatApi.getStatus(ip)
+                                if (kotlin.math.abs(saved.steamLow - low) > 0.05 ||
+                                    kotlin.math.abs(saved.steamHigh - high) > 0.05) {
+                                    throw IllegalStateException("Контроллер не подтвердил сохранение температур парогенератора. Проверь связь и повтори попытку.")
+                                }
+                                status = saved
+                                page = "main"
+                            }
+                        }
                     }
                 }) { Text(if(busy) "СОХРАНЕНИЕ…" else "СОХРАНИТЬ НАСТРОЙКИ") }
                 Text(message,color=Muted,fontSize=12.sp)

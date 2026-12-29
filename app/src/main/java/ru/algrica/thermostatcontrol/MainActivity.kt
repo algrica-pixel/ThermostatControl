@@ -75,7 +75,7 @@ internal fun sendNotice(context: Context, channel: String, id: Int, title: Strin
         selected.isEmpty() -> null
         else -> Uri.parse(selected)
     }
-    val actualChannel = if (Build.VERSION.SDK_INT >= 26 && (channel == "chamber" || channel == "steam" || channel == "faults") && selected != null) {
+    val actualChannel = if (Build.VERSION.SDK_INT >= 26 && (channel == "chamber" || channel == "steam" || (channel == "faults" && selected != null))) {
         val channelId = channel + "_" + (selected ?: "default").hashCode().toUInt().toString(16)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (manager.getNotificationChannel(channelId) == null) {

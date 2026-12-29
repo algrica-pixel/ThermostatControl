@@ -113,6 +113,7 @@ private fun ThermostatScreen() {
     var error by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("Ожидание подключения к контроллеру") }
     var busy by remember { mutableStateOf(false) }
+    var savingSettings by remember { mutableStateOf(false) }
     var pulse by remember { mutableStateOf(false) }
     var pulseWork by remember { mutableStateOf("30") }
     var pulseRest by remember { mutableStateOf("60") }
@@ -566,39 +567,51 @@ private fun ThermostatScreen() {
                         Text("Важно: API контроллера не защищён паролем. Не открывай доступ к нему из интернета и не настраивай проброс портов на роутере.",color=Color(0xFFFFD27A),fontSize=12.sp)
                     }
                 }
-                Button(enabled=!busy, modifier=Modifier.fillMaxWidth(), onClick={
-                    val low = steamLow.trim().replace(',', '.').toFloatOrNull()
-                    val high = steamHigh.trim().replace(',', '.').toFloatOrNull()
-                    when {
-                        low == null || high == null -> error = "Укажи корректные температуры включения и отключения парогенератора."
-                        low < 0f || low > 120f -> error = "Температура включения должна быть от 0 до 120 °C."
-                        high <= low -> error = "Температура отключения должна быть выше температуры включения."
-                        high > 125f || high - low > 5f -> error = "Разница температур должна быть от 0,1 до 5,0 °C; температура отключения — не выше 125 °C."
-                        else -> {
-                            error = ""
-                            val params = mapOf(
-                                "pulseEnabled" to pulse.toString(),
-                                "pulseWorkSec" to (pulseWork.toIntOrNull() ?: 30).toString(),
-                                "pulseRestSec" to (pulseRest.toIntOrNull() ?: 60).toString(),
-                                "chamberOffset" to (chamberOffset.replace(',', '.').toFloatOrNull() ?: 0f).toString(),
-                                "steamOffset" to (steamOffset.replace(',', '.').toFloatOrNull() ?: 0f).toString(),
-                                "chamberHysteresis" to (chamberHyst.replace(',', '.').toFloatOrNull() ?: 0.5f).toString(),
-                                "steamLow" to low.toString(),
-                                "steamHigh" to high.toString(),
-                                "steamEnabled" to steamEnabled.toString())
-                            runCommand {
-                                ThermostatApi.saveSettings(ip,params)
-                                val saved = ThermostatApi.getStatus(ip)
-                                if (kotlin.math.abs(saved.steamLow - low) > 0.05 ||
-                                    kotlin.math.abs(saved.steamHigh - high) > 0.05) {
-                                    throw IllegalStateException("Контроллер не подтвердил сохранение температур парогенератора. Проверь связь и повтори попытку.")
+                Button(enabled=!savingSettings, modifier=Modifier.fillMaxWidth(), onClick={
+                    if (!savingSettings) {
+                        val low = steamLow.trim().replace(',', '.').toFloatOrNull()
+                        val high = steamHigh.trim().replace(',', '.').toFloatOrNull()
+                        when {
+                            low == null || high == null -> error = "Укажи корректные температуры включения и отключения парогенератора."
+                            low < 0f || low > 120f -> error = "Температура включения должна быть от 0 до 120 °C."
+                            high <= low -> error = "Температура отключения должна быть выше температуры включения."
+                            high > 125f || high - low > 5f -> error = "Разница температур должна быть от 0,1 до 5,0 °C; температура отключения — не выше 125 °C."
+                            else -> {
+                                val params = mapOf(
+                                    "pulseEnabled" to pulse.toString(),
+                                    "pulseWorkSec" to (pulseWork.toIntOrNull() ?: 30).toString(),
+                                    "pulseRestSec" to (pulseRest.toIntOrNull() ?: 60).toString(),
+                                    "chamberOffset" to (chamberOffset.replace(',', '.').toFloatOrNull() ?: 0f).toString(),
+                                    "steamOffset" to (steamOffset.replace(',', '.').toFloatOrNull() ?: 0f).toString(),
+                                    "chamberHysteresis" to (chamberHyst.replace(',', '.').toFloatOrNull() ?: 0.5f).toString(),
+                                    "steamLow" to low.toString(),
+                                    "steamHigh" to high.toString(),
+                                    "steamEnabled" to steamEnabled.toString())
+                                error = ""
+                                savingSettings = true
+                                message = "Сохранение настроек…"
+                                scope.launch {
+                                    try {
+                                        ThermostatApi.saveSettings(ip, params)
+                                        val saved = ThermostatApi.getStatus(ip)
+                                        if (kotlin.math.abs(saved.steamLow - low) > 0.05 ||
+                                            kotlin.math.abs(saved.steamHigh - high) > 0.05) {
+                                            throw IllegalStateException("Контроллер не подтвердил сохранение температур парогенератора. Проверь связь и повтори попытку.")
+                                        }
+                                        status = saved
+                                        message = "Настройки сохранены"
+                                        page = "main"
+                                    } catch (e: Exception) {
+                                        error = e.message ?: "Не удалось сохранить настройки"
+                                        message = "Ошибка сохранения настроек"
+                                    } finally {
+                                        savingSettings = false
+                                    }
                                 }
-                                status = saved
-                                page = "main"
                             }
                         }
                     }
-                }) { Text(if(busy) "СОХРАНЕНИЕ…" else "СОХРАНИТЬ НАСТРОЙКИ") }
+                }) { Text(if(savingSettings) "СОХРАНЕНИЕ…" else "СОХРАНИТЬ НАСТРОЙКИ") }
                 Text(message,color=Muted,fontSize=12.sp)
                 if(error.isNotBlank()) Text(error,color=Color(0xFFFF7777),fontSize=12.sp)
             }

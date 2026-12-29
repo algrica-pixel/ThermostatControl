@@ -70,7 +70,10 @@ object ThermostatApi {
     }
 
     suspend fun saveSettings(ip: String, params: Map<String,String>) = withContext(Dispatchers.IO) {
-        request(ip, "/api/settings", "POST", params)
+        val response = JSONObject(request(ip, "/api/settings", "POST", params))
+        if (!response.optBoolean("saved", false)) {
+            throw IOException("Контроллер не подтвердил сохранение настроек")
+        }
     }
     suspend fun saveWiFi(ip: String, ssid: String, password: String) = withContext(Dispatchers.IO) {
         request(ip, "/api/wifi", "POST", mapOf("ssid" to ssid, "password" to password))

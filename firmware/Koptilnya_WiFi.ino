@@ -3,14 +3,24 @@
 #include <OneWire.h>
 #include <DallasTemperature.h>
 #include <EEPROM.h>
+#include <Wire.h>
 
 // Автоматика для коптильни v1.0
 // D2: общая шина DS18B20; D5: ТЭНы; D6: парогенератор.
+// LCD1602 I2C: SDA=D7, SCL=D1 (GPIO ESP8266 работают только с логикой 3.3 В).
 // Физические выходы разрешены; каждый канал дополнительно блокируется при неисправности своего датчика.
 #define ONE_WIRE_BUS D2
 #define HEATER_PIN D5
 #define STEAM_PIN D6
+#define LCD_SDA_PIN D7
+#define LCD_SCL_PIN D1
 #define OUTPUTS_HARDWARE_ENABLED true
+
+// Минимальный драйвер LCD1602 через типичный PCF8574 I2C backpack.
+// Поддерживаются распространённые адреса 0x27 и 0x3F и стандартная разводка PCF8574.
+uint8_t lcdAddress = 0;
+bool lcdFound = false;
+unsigned long lastLcdRefresh = 0;
 
 static const char* AP_NAME = "Koptilnya";
 static const char* AP_PASSWORD = "koptilnya8266"; // заменить на уникальный пароль перед эксплуатацией
@@ -88,6 +98,97 @@ const char* programName() {
     case PROGRAM_MANUAL: return "Ручная настройка";
     default: return "Выключено";
   }
+}
+
+// LCD1602 I2C low-level functions (PCF8574 common pin mapping).
+void lcdExpanderWrite(uint8_t data) {
+  Wire.beginTransmission(lcdAddress);
+  Wire.write(data | 0x08); // backlight ON
+  Wire.endTransmission();
+}
+void lcdPulseEnable(uint8_t data) {
+  lcdExpanderWrite(data | 0x04);
+  delayMicroseconds(1);
+  lcdExpanderWrite(data & (uint8_t)~0x04);
+  delayMicroseconds(50);
+}
+void lcdWrite4Bits(uint8_t value) {
+  lcdExpanderWrite(value);
+  lcdPulseEnable(value);
+}
+void lcdSend(uint8_t value, uint8_t mode) {
+  uint8_t high = (value & 0xF0) | mode;
+  uint8_t low = ((value << 4) & 0xF0) | mode;
+  lcdWrite4Bits(high);
+  lcdWrite4Bits(low);
+}
+void lcdCommand(uint8_t value) { lcdSend(value, 0x00); }
+void lcdData(uint8_t value) { lcdSend(value, 0x01); }
+void lcdSetCursor(uint8_t col, uint8_t row) {
+  static const uint8_t rowOffsets[] = {0x00, 0x40};
+  lcdCommand(0x80 | (col + rowOffsets[row > 0 ? 1 : 0]));
+}
+void lcdPrintLine(uint8_t row, String value) {
+  if (value.length() > 16) value.remove(16);
+  while (value.length() < 16) value += ' ';
+  lcdSetCursor(0, row);
+  for (uint8_t i=0; i<16; i++) lcdData((uint8_t)value[i]);
+}
+void lcdInitialize() {
+  Wire.begin(LCD_SDA_PIN, LCD_SCL_PIN);
+  Wire.setClock(100000);
+  const uint8_t candidates[] = {0x27, 0x3F};
+  for (uint8_t i=0; i<sizeof(candidates); i++) {
+    Wire.beginTransmission(candidates[i]);
+    if (Wire.endTransmission() == 0) { lcdAddress = candidates[i]; lcdFound = true; break; }
+  }
+  if (!lcdFound) return;
+  delay(50);
+  lcdWrite4Bits(0x30); delay(5);
+  lcdWrite4Bits(0x30); delayMicroseconds(150);
+  lcdWrite4Bits(0x30);
+  lcdWrite4Bits(0x20);
+  lcdCommand(0x28); // 4-bit, 2 lines, 5x8 font
+  lcdCommand(0x08); // display off during setup
+  lcdCommand(0x01); delay(2);
+  lcdCommand(0x06); // entry mode
+  lcdCommand(0x0C); // display on, cursor off
+}
+void updateLcd() {
+  if (!lcdFound || millis() - lastLcdRefresh < 1000UL) return;
+  lastLcdRefresh = millis();
+
+  if (!chamberOK) {
+    lcdPrintLine(0, "SENSOR ERROR");
+    lcdPrintLine(1, "TC SENSOR FAILED");
+    return;
+  }
+  if (!steamOK) {
+    lcdPrintLine(0, "SENSOR ERROR");
+    lcdPrintLine(1, "SG SENSOR FAILED");
+    return;
+  }
+
+  // A link is considered available when the controller has a home-Wi-Fi
+  // connection or at least one device is connected to its own access point.
+  const bool connectionAvailable = (WiFi.status() == WL_CONNECTED) || (WiFi.softAPgetStationNum() > 0);
+  if (!connectionAvailable) {
+    lcdPrintLine(0, "CONNECTION LOST");
+    lcdPrintLine(1, "CHECK WIFI LINK");
+    return;
+  }
+
+  String line1 = "TC:" + String(chamberTemp,1) + " SG:" + String(steamTemp,1);
+  lcdPrintLine(0, line1);
+
+  String line2 = heaterState ? "H+" : "H-";
+  line2 += steamState ? " S+" : " S-";
+  if (cfg.program == PROGRAM_OFF) {
+    line2 += " OFF";
+  } else {
+    line2 += " " + String(programLow(),1) + "-" + String(programHigh(),1) + "C";
+  }
+  lcdPrintLine(1, line2);
 }
 
 void writeOutputs(bool heater, bool steam) {
@@ -190,8 +291,6 @@ void applyControl() {
   const unsigned long now = millis();
 
   if (!masterStop && cfg.program != PROGRAM_OFF && chamberOK) {
-    // Температурный гистерезис имеет приоритет над импульсным таймером.
-    // Импульсы разрешены только между нижним и верхним порогами.
     const float low = programLow();
     const float high = programHigh();
     const bool demandBeforeUpdate = chamberDemand;
@@ -200,13 +299,10 @@ void applyControl() {
 
     if (cfg.pulseEnabled) {
       if (!chamberDemand) {
-        // При достижении верхнего порога останавливаем нагрев и
-        // подготавливаем новый рабочий импульс к следующему запросу тепла.
         pulseWorkPhase = true;
         pulsePhaseStarted = now;
         heaterRequest = false;
       } else {
-        // Новый запрос тепла всегда начинается с рабочей фазы.
         if (!demandBeforeUpdate) {
           pulseWorkPhase = true;
           pulsePhaseStarted = now;
@@ -228,7 +324,6 @@ void applyControl() {
     pulsePhaseStarted = now;
   }
 
-  // Парогенератор имеет отдельный датчик и собственный гистерезис.
   if (!masterStop && cfg.steamEnabled && steamOK) {
     if (steamTemp <= cfg.steamLow) steamDemand = true;
     if (steamTemp >= cfg.steamHigh) steamDemand = false;
@@ -357,6 +452,11 @@ void setup() {
   EEPROM.begin(1024); loadWiFi(); loadSettings();
   sensors.begin(); sensors.setResolution(10); sensors.setWaitForConversion(true);
   discoverSensors(); measureSensors();
+  lcdInitialize();
+  if (lcdFound) {
+    lcdPrintLine(0, "SMART KOPTILNYA");
+    lcdPrintLine(1, "LCD1602 READY");
+  }
   pulseWorkPhase=true; pulsePhaseStarted=millis();
 
   WiFi.mode(WIFI_AP_STA); WiFi.softAP(AP_NAME,AP_PASSWORD);
@@ -384,5 +484,6 @@ void loop() {
     if (!chamberOK) Serial.println("АВАРИЯ: датчик термокамеры, ТЭНы выключены");
     if (cfg.steamEnabled && !steamOK) Serial.println("АВАРИЯ: датчик парогенератора, выход выключен");
   }
+  updateLcd();
   yield();
 }

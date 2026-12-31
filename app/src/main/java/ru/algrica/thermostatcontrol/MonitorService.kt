@@ -32,7 +32,9 @@ class MonitorService : Service() {
             var chamberFault = false
             var steamFault = false
             var chamberReached = false
-            var steamReached = false
+            // Для парогенератора уведомляем при пересечении нижней уставки сверху вниз.
+            // Первый замер только задаёт исходную точку и сам по себе уведомление не вызывает.
+            var previousSteamTemperature: Double? = null
             while (isActive) {
                 try {
                     val s = ThermostatApi.getStatus(controllerIp)
@@ -50,10 +52,20 @@ class MonitorService : Service() {
                     if (chamberNow && !chamberReached) sendNotice(this@MonitorService, "chamber", 21,
                         "Температура термокамеры достигнута", s.temperature.toString() + " °C")
                     chamberReached = chamberNow
-                    val steamNow = s.steamEnabled && s.steamTemperature != null && s.steamTemperature >= s.steamHigh
-                    if (steamNow && !steamReached) sendNotice(this@MonitorService, "steam", 22,
-                        "Температура парогенератора достигнута", s.steamTemperature.toString() + " °C")
-                    steamReached = steamNow
+                    val currentSteamTemperature = s.steamTemperature
+                    if (!s.steamEnabled || !s.steamSensorOk || currentSteamTemperature == null) {
+                        previousSteamTemperature = null
+                    } else {
+                        val previous = previousSteamTemperature
+                        // Срабатывание только при охлаждении: было выше нижней уставки,
+                        // стало равно ей или ниже. Рост температуры уведомление не вызывает.
+                        if (previous != null && previous > s.steamLow && currentSteamTemperature <= s.steamLow) {
+                            sendNotice(this@MonitorService, "steam", 22,
+                                "Парогенератор остыл до заданной температуры",
+                                currentSteamTemperature.toString() + " °C")
+                        }
+                        previousSteamTemperature = currentSteamTemperature
+                    }
                 } catch (_: Exception) {
                     if (wasConnected != false) sendNotice(this@MonitorService, "connection_lost", 34,
                         "Потеряна связь с контроллером", "Проверь Wi-Fi и питание ESP8266")

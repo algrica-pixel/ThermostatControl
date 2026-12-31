@@ -158,36 +158,67 @@ void updateLcd() {
   if (!lcdFound || millis() - lastLcdRefresh < 1000UL) return;
   lastLcdRefresh = millis();
 
-  if (!chamberOK) {
-    lcdPrintLine(0, "SENSOR ERROR");
-    lcdPrintLine(1, "TC SENSOR FAILED");
-    return;
-  }
-  if (!steamOK) {
-    lcdPrintLine(0, "SENSOR ERROR");
-    lcdPrintLine(1, "SG SENSOR FAILED");
+  // Экран только отображает состояние. Он не меняет управление выходами,
+  // обработку датчиков или логику Wi-Fi.
+  const bool connectionAvailable =
+      (WiFi.status() == WL_CONNECTED) || (WiFi.softAPgetStationNum() > 0);
+
+  // Собираем активные информационные сообщения и циклически показываем их,
+  // если одновременно присутствует несколько ошибок.
+  uint8_t errorPages[3];
+  uint8_t errorCount = 0;
+  if (!chamberOK) errorPages[errorCount++] = 1;
+  if (!steamOK) errorPages[errorCount++] = 2;
+  if (!connectionAvailable) errorPages[errorCount++] = 3;
+
+  static uint8_t errorPageIndex = 0;
+  static unsigned long lastErrorPageChange = 0;
+
+  if (errorCount > 0) {
+    if (millis() - lastErrorPageChange >= 2500UL) {
+      errorPageIndex++;
+      lastErrorPageChange = millis();
+    }
+    errorPageIndex %= errorCount;
+
+    switch (errorPages[errorPageIndex]) {
+      case 1:
+        lcdPrintLine(0, "ERROR: CHAMBER");
+        lcdPrintLine(1, "SENSOR FAILED");
+        break;
+      case 2:
+        lcdPrintLine(0, "ERROR: STEAM");
+        lcdPrintLine(1, "SENSOR FAILED");
+        break;
+      case 3:
+        lcdPrintLine(0, "WIFI: NO LINK");
+        lcdPrintLine(1, "CHECK CONNECTION");
+        break;
+    }
     return;
   }
 
-  // A link is considered available when the controller has a home-Wi-Fi
-  // connection or at least one device is connected to its own access point.
-  const bool connectionAvailable = (WiFi.status() == WL_CONNECTED) || (WiFi.softAPgetStationNum() > 0);
-  if (!connectionAvailable) {
-    lcdPrintLine(0, "CONNECTION LOST");
-    lcdPrintLine(1, "CHECK WIFI LINK");
-    return;
-  }
+  // Главный экран: температура камеры, заданный диапазон и состояния выходов.
+  String chamberValue = chamberOK ? String(chamberTemp, 1) : String("--,-");
+  chamberValue.replace('.', ',');
+  String line1 = "TEMP KAM: " + chamberValue;
 
-  String line1 = "TC:" + String(chamberTemp,1) + " SG:" + String(steamTemp,1);
-  lcdPrintLine(0, line1);
-
-  String line2 = heaterState ? "H+" : "H-";
-  line2 += steamState ? " S+" : " S-";
+  String range;
   if (cfg.program == PROGRAM_OFF) {
-    line2 += " OFF";
+    range = "--,-";
   } else {
-    line2 += " " + String(programLow(),1) + "-" + String(programHigh(),1) + "C";
+    String low = String(programLow(), 1);
+    String high = String(programHigh(), 1);
+    low.replace('.', ',');
+    high.replace('.', ',');
+    range = low + "-" + high;
   }
+
+  String line2 = range;
+  line2 += heaterState ? " T+" : " T-";
+  line2 += steamState ? " P+" : " P-";
+
+  lcdPrintLine(0, line1);
   lcdPrintLine(1, line2);
 }
 

@@ -503,7 +503,7 @@ void setup() {
   Serial.print("Датчиков на шине: "); Serial.println(sensors.getDeviceCount());
   Serial.print("Датчик термокамеры: "); Serial.println(chamberOK ? "OK" : "ОШИБКА");
   Serial.print("Датчик парогенератора: "); Serial.println(steamSensorFound ? "найден" : "не найден");
-  Serial.println("ВНИМАНИЕ: OUTPUTS_HARDWARE_ENABLED=false, силовые выходы заблокированы.");
+  Serial.println("ВНИМАНИЕ: OUTPUTS_HARDWARE_ENABLED=true, силовые выходы активны.");
 }
 
 void loop() {
